@@ -1,0 +1,6 @@
+# Kotonoha 兜底仓忽略面
+raw/
+work/ref-mv-run/node_modules/
+work/ref-mv-run/out/
+work/sheets/
+work/ref-mv-run/data/lyrics.json
