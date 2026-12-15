@@ -56,7 +56,7 @@ star（12-16 快照）：hyperframes 106,575 · remotion 79,683 · manim 44,192 
 
 | # | 依据 |
 |:--:|:--|
-| 1 | 8 仓里能出 MV 的四家（Remotion / HyperFrames / MC / Revideo）是同一形制：t 的帧函数 + 浏览器逐帧 + ffmpeg；参考件是这条链的最小手写版，本机已跑通（`work/sheets/` 18 件） |
+| 1 | 8 仓里 4 家浏览器系（Remotion / HyperFrames / MC / Revideo）是同一形制：t 的帧函数 + 浏览器逐帧 + ffmpeg；参考件是这条链的最小手写版，本机已跑通（`work/sheets/` 18 件）；Manim 同属帧函数族但走 Cairo 自渲染、域在数学动画 |
 | 2 | 差异化能力「元素级 pick + 微调」8 家都没有：Canvas 侧原型已实测（688 record/帧 · bbox · 源码行 · override Δ=12px 精确）；DOM 侧要接受框架作者面 |
 | 3 | 借框架的代价：Remotion 非 OSI · HyperFrames 建仓 9 个月 · MC/Revideo 要为 pick 穿透自家 scene graph + vite 链 |
 | 4 | 自研依赖面最小：node + playwright-core + ffmpeg-static（参考件已验证）；与「自己做一个」的原意一致 |
