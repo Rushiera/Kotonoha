@@ -2,7 +2,7 @@
 //   node tools/smoke.mjs                 全链（约 80 s：synth ~0.5 + export ~70 + check ~2 + selftest ~3）
 //   node tools/smoke.mjs --skip-export   只跑 synth + 音频对账 + check + selftest
 //   node tools/smoke.mjs --skip-synth    跳过重摇（用现有 assets/score.wav）
-//   node tools/smoke.mjs --out out/m3.mp4
+//   node tools/smoke.mjs --out out/selftalk.mp4
 // 判据：每步的消费点读数（ffprobe JSON / exit code / 关键字）全对 → exit 0；任一败 → exit 1。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +20,7 @@ const arg = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 && i + 1
 
 const W = cfg.canvas.width, H = cfg.canvas.height, FPS = cfg.canvas.fps;
 const DUR = cfg.timeline.duration;
-const OUT = path.resolve(ROOT, arg('out', 'out/m3.mp4'));
+const OUT = path.resolve(ROOT, arg('out', 'out/selftalk.mp4'));
 
 let pass = 0, fail = 0;
 const ok = (m) => { pass++; console.log(`  \u2713 ${m}`); };
