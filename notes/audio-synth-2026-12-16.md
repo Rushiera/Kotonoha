@@ -1,54 +1,56 @@
 ﻿# audio-synth — 自产音频基建（2026-12-16）
 
-> 依据：Rushiera ——「音频去找一些，比如说基本的乐器来组合旋律」→ 搭 Kotonoha 自己的音轨合成器（普通视频音频自产，不用版权曲）。
-> 定位：零依赖 Node 合成器——`data/score.json`（乐谱）→ `tools/synth.mjs` → WAV。
-> 判据：同一 score 两次运行 SHA256 相同 · ffprobe 时长/采样率对得上 · 不爆（max ≤ −1 dB）。
+> 依据：Rushiera ——「音频去找一些，比如说基本的乐器来组合旋律」；后补充「音频旋律也参考视频用代码调用编写的形式，方便手动微调」「普通视频 BGM 不用特别响，只需保持自由度和方便控制修改」。
+> 定位：**乐谱即代码**（`src/audio/theme.js`，与 `src/scenes/*.js` 同款）→ 零依赖合成器（`tools/synth.mjs`）→ WAV。
 
-## 一、三件
+## 一、组成（v2.1 代码乐谱版）
 
 | 文件 | 是什么 |
 |:--|:--|
-| `tools/synth.mjs` | score.json → WAV（16-bit mono PCM）。零依赖、确定性（无随机/无墙钟） |
-| `data/score.json` | 12 s / 100 BPM / 5 小节（Am–F–C–G–Am）· 4 轨：pad / bass / pluck 旋律 / bell |
-| `assets/score.wav` | 合成产物（12.000 s · 44,100 Hz mono · 1,058,444 B） |
+| `src/engine/score.js` | 乐谱 helper：`midi('A4') → 69` · `note(name,t,dur,vel)` · `chord([...],t,dur)` · `seq([[name,t,dur,vel?],...])` |
+| `src/audio/theme.js` | 主题曲乐谱（默认导出 score）：100 BPM · 5 小节 Am–F–C–G–Am · 12 s · 4 轨（pad / bass / pluck 主旋律 / bell）· `peak: 0.45` |
+| `tools/synth.mjs` | 合成器：import 乐谱 → WAV（16-bit mono）。4 个 voice（谐波表 + ADSR）· 峰值归一到 `peak` · 首 10 ms / 尾 30 ms fade。确定性（无随机 / 无时钟） |
+| `assets/score.wav` | 产物 |
 
 ## 二、契约
 
 ```
-score.json = {
-  bpm, beatsPerBar, duration, sampleRate?（缺省 44100）,
+score = {
+  bpm, beatsPerBar, duration, sampleRate?（44100）, peak?（0.45）,
   tracks: [ { voice, gain?, notes: [[t, dur, midi, vel?], ...] } ]
 }
 ```
 
-- `t` / `dur` 单位秒（片内秒，与时间轴同一坐标系）；`midi` 0–127；`vel` 0–1（缺省 1）。
-- voice 四个：`pad`（慢起和弦）· `pluck`（拨弦式主旋律）· `bass`（低音）· `bell`（钟琴点缀）——谐波表 + ADSR（见 `synth.mjs` 顶部 `VOICES`）。
-- 输出：峰值归一到 0.89 + 首 10 ms / 尾 30 ms 淡入淡出。
+- `t` / `dur` 单位秒（片内秒）；`midi` 0–127；`vel` 0–1（缺省 1）。
+- voice：`pad`（慢起和弦）· `pluck`（拨弦主旋律）· `bass`（低音）· `bell`（钟琴点缀）。
+- 输出 WAV 的峰值 = `score.peak`（缺省 0.45，轻 BGM）；波形不改，只缩幅度。
 
 ## 三、用法
 
 ```
-node tools/synth.mjs --score data/score.json --out assets/score.wav
+node tools/synth.mjs                      # 默认读 src/audio/theme.js → 写 assets/score.wav
+node tools/synth.mjs --score src/audio/theme.js --out assets/score.wav
 ```
 
-挂进片子：`config.audio = { file: './assets/score.wav' }`，或 `export.mjs --audio <path>`（已有，见 M3-c）。
+三处可手改（都是代码）：旋律 / 时值 → `src/audio/theme.js` · 音色 → `tools/synth.mjs` 顶部 `VOICES` · 响度 → `score.peak` 或 track `gain`。
+挂进片子：`config.audio = { file: './assets/score.wav' }`，或 `export.mjs --audio assets/score.wav`（已有）。
 
-## 四、实测（2026-12-16）
+## 四、实测（2026-12-16 · v2.1 代码乐谱）
 
 | 项 | 值 | 判据 |
 |:--|:--|:--|
 | ffprobe | `pcm_s16le` · 44100 Hz · mono · `duration 12.000000` · 1,058,444 B | ffprobe JSON |
-| volumedetect | mean −13.3 dB · max −1.0 dB | `-af volumedetect` |
-| 确定性 | 两次复跑 SHA256 同为 `0603CD…D0285E`（529,200 samples） | `file-hash` |
-| 耗时 | 0.3–0.4 s | proc-run elapsedMs |
+| volumedetect | mean **−19.3 dB** · max **−6.9 dB**（peak 0.45；比 v2.0 的 0.89 低约 6 dB） | `-af volumedetect` |
+| 确定性 | 复跑 SHA256 同为 `C0B6CEE1…F58853`（529,200 samples） | `file-hash` |
+| 耗时 | 0.3 s | proc-run elapsedMs |
 
 ## 五、来源 / 对照
 
-- motlab `skills/motlab/scripts/synth_music.py`（4-voice 程序化配乐，numpy/scipy）：**读码**借思路（preset / 和弦进行 / 声部走位），未实跑（本机缺 numpy/scipy）。
+- motlab `skills/motlab/scripts/synth_music.py`（4-voice 程序化配乐，numpy/scipy）只读码借思路，未实跑（本机缺 numpy/scipy）。
 - 不引采样、不引版权素材：全部波形合成。
 
 ## 六、未做
 
-- 鼓组 / 打击乐（无采样；后续可用噪声 + 包络做）。
-- 混响 / 滤波（`audio_dsp.py` 有 butter / reverb 参考，未抄）。
-- 与画面时长/情绪的绑定：当前 12 s 是与样片等长的手写占位旋律。
+- 鼓组 / 打击乐（无采样；可噪声 + 包络）；滤波 / 混响未做。
+- 当前旋律 12 s 占位（与样片等长）；成片的曲子要按片子时长 / 情绪改 `src/audio/theme.js`。
+- 未接 `config.audio`（样片仍用 `assets/demo-tone.wav`）。

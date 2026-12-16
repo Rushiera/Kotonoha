@@ -1,13 +1,15 @@
-// tools/synth.mjs — Kotonoha 音轨合成器：score.json → WAV（零依赖 · 确定性）
-// 用法: node tools/synth.mjs --score data/score.json --out assets/score.wav
+// tools/synth.mjs — Kotonoha 音轨合成器：乐谱（代码）→ WAV（零依赖 · 确定性）
+// 用法: node tools/synth.mjs              （默认 src/audio/theme.js → assets/score.wav）
+//       node tools/synth.mjs --score src/audio/theme.js --out assets/score.wav
 //
-// score.json 契约：
-//   { bpm, beatsPerBar, duration, sampleRate?, tracks: [ { voice, gain?, notes: [[t,dur,midi,vel?], ...] } ] }
-//   t / dur 单位秒 · midi 0-127 · vel 0-1（缺省 1）· 同一 track 同 voice/gain
-// 规定：无随机、无墙钟——同一份 score 永远产出同一份 wav（sha256 可对账）。
+// 乐谱契约（src/audio/*.js 默认导出，或 --score 给 .json）：
+//   { bpm, beatsPerBar, duration, sampleRate?, peak?, tracks: [ { voice, gain?, notes: [[t,dur,midi,vel?], ...] } ] }
+//   t / dur 单位秒 · midi 0-127 · vel 0-1（缺省 1）· peak = 峰值归一目标（缺省 0.45，BGM 轻）
+// 规定：无随机、无墙钟——同一份乐谱永远产出同一份 wav（sha256 可对账）。
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // 乐器音色 = 谐波表（[倍频, 振幅, 波形]）+ ADSR（秒）
 const VOICES = {
@@ -41,9 +43,8 @@ function renderNote(buf, sr, voiceName, gain, note) {
   const spec = VOICES[voiceName];
   if (!spec) throw new Error(`unknown voice: ${voiceName}`);
   const f0 = midiToHz(midi);
-  const tail = dur + spec.release;
   const i0 = Math.round(t * sr);
-  const n = Math.round(tail * sr);
+  const n = Math.round((dur + spec.release) * sr);
   for (let i = 0; i < n; i++) {
     const idx = i0 + i;
     if (idx < 0 || idx >= buf.length) continue;
@@ -88,14 +89,18 @@ function arg(name, fallback) {
   return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : fallback;
 }
 
-function main() {
-  const scorePath = arg('score');
-  const outPath = arg('out');
-  if (!scorePath || !outPath) {
-    console.log('usage: node tools/synth.mjs --score <score.json> --out <out.wav>');
-    process.exit(2);
-  }
-  const score = JSON.parse(readFileSync(scorePath, 'utf8'));
+async function loadScore(p) {
+  if (p.toLowerCase().endsWith('.json')) return JSON.parse(readFileSync(p, 'utf8'));
+  const mod = await import(pathToFileURL(resolve(p)).href);
+  const s = mod.default ?? mod.score;
+  if (!s) throw new Error(`score module has no default export: ${p}`);
+  return s;
+}
+
+async function main() {
+  const scorePath = arg('score', 'src/audio/theme.js');
+  const outPath = arg('out', 'assets/score.wav');
+  const score = await loadScore(scorePath);
   const sr = score.sampleRate ?? 44100;
   const duration = score.duration;
   const n = Math.round(duration * sr);
@@ -106,10 +111,11 @@ function main() {
     for (const note of track.notes) renderNote(buf, sr, track.voice, gain, note);
   }
 
-  // 峰值归一（保留 0.89 余量）+ 首尾 10ms/30ms 淡入淡出防爆音
+  // 峰值归一（目标 = score.peak，缺省 0.45 —— 普通视频 BGM 不吵）+ 首尾 10ms/30ms 淡入淡出防爆音
   let peak = 0;
   for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(buf[i]));
-  const k = peak > 0 ? 0.89 / peak : 1;
+  const target = score.peak ?? 0.45;
+  const k = peak > 0 ? target / peak : 1;
   const fi = Math.round(0.01 * sr);
   const fo = Math.round(0.03 * sr);
   for (let i = 0; i < n; i++) {
@@ -123,4 +129,4 @@ function main() {
   console.log(`saved ${outPath} | ${duration}s ${sr}Hz mono 16-bit | ${n} samples | peak ${(peak * k).toFixed(3)} | voices ${score.tracks.length}`);
 }
 
-main();
+main().catch((e) => { console.error(e); process.exit(1); });
