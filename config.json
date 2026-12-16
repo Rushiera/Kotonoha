@@ -11,7 +11,7 @@
     "sans": "\"Segoe UI\", system-ui, sans-serif"
   },
   "assets": { "demo": "./assets/demo.svg" },
-  "audio": { "file": "./assets/demo-tone.wav", "start": 0 },
+  "audio": { "file": "./assets/score.wav", "start": 0 },
   "post": { "enabled": false, "zoom": { "amount": 0.04, "period": 2 }, "shake": { "amp": 6, "hz": 10 } },
   "export": { "codec": "libx264", "crf": 20 }
 }
