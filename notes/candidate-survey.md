@@ -3,6 +3,7 @@
 > 来源：`raw/github/*.json`（元数据 9 件）· `raw/github/readme/`（8 份 README）· `raw/github/structure/`（根 + 关键子目录清单）· `raw/github/meta/`（版本元数据）
 > 读法：**只读档**（README / 结构 / 元数据）——8 仓**未 clone、未跑**（表里「渲染链」均为其 README 原文/读码推断）。
 > 判据：选型阶段只需回答「形制从哪起」；无需先把 8 仓都跑起来。
+> 实跑复验（2026-12-16）：8 仓 clone 进 `raw/` + 逐个跑出 mp4 / 帧序列 → `notes/candidate-practice-2026-12-16.md`（结论不变）。
 
 ## 一、总表（按 star 倒序）
 
@@ -63,4 +64,4 @@ star（12-16 快照）：hyperframes 106,575 · remotion 79,683 · manim 44,192 
 
 **备选 / 退路**：M2 最小闭环若暴露「作者面成本过高」（文字排版 / 时间轴手感），可借 Motion Canvas/Revideo 的 scene 模型（MIT）或 HyperFrames 的 HTML 作者面（Apache-2.0）——借判据不借代码，届时重走「一句话决定」。
 
-**未测**：8 仓均未 clone、未跑；表里「渲染链」来自各自 README 与目录清单，标「读档」。
+**已补实跑（2026-12-16）**：8 仓已 clone 进 `raw/` 并逐个跑通 → `notes/candidate-practice-2026-12-16.md`；选型结论不变。
