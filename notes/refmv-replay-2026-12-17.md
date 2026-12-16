@@ -35,7 +35,7 @@ node export/export.mjs --start 0 --end 20 --width 1920 --height 1080 --fps 60 --
 | check_sync [3] | −285 ms（z 2.4）——无唱段，不适用 |
 | 分辨率 | 540p60 同段 → power-on +83 ms；**1080p60 才与 README 的 +17/0/0 一致** |
 
-## 四、未做
+## 四、未做（已更新：2026-12-17 晚段）
 
-- 全片 13017 帧 @1080p60 未跑（6.6 fps ≈ 33 min）。
+- ~~全片 13017 帧未跑~~ → 跑完：`out/full_540p60.mp4` · 13017 帧 · 216.95 s · 224.7 MB · check_sync lag +0.00 ms · drop/enter 0 ms（power-on +83 ms = 540p 效应）。
 - 词是占位（学习线），不是最终文案（todo 「视频主题 / 词」仍待 Rushiera）。
