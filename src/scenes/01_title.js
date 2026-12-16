@@ -11,6 +11,7 @@ export function titleShot({ cfg, W, H }) {
     id: 'title',
     start: 0,
     end: dur,
+    fadeOut: 0.5,
     draw(ctx, t) {
       const k = clamp(t / dur);
 

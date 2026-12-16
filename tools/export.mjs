@@ -1,6 +1,7 @@
 // Kotonoha 导出器：无头 Chrome 逐帧 → PNG（toDataURL）→ ffmpeg → mp4 / contact sheet。
 //   node tools/export.mjs --out out/m2.mp4
 //   node tools/export.mjs --out out/m2.mp4 --from 0 --to 5      （按秒区间导出；缺省全片）
+//   node tools/export.mjs --out out/m3.mp4 --audio <wav>        （音轨混流；也可写 config.audio {file,start}）
 //   node tools/export.mjs --sheet out/m2-sheet.png --times 0,0.5,1,1.6,2.5,4.9 [--cols 3]
 //   node tools/export.mjs --sheet out/qa.png --from 0 --to 5 --step 1
 import fs from 'node:fs';
@@ -52,6 +53,11 @@ try {
   const T0 = +arg('from', 0);
   const T1 = arg('to') ? +arg('to') : duration;
 
+  // 可选音轨：config.audio {file, start?} 或 --audio <path> / --audio-start <sec>
+  const AUDIO = arg('audio', cfg.audio?.file ?? null);
+  const AUDIO_START = +(arg('audio-start', cfg.audio?.start ?? 0));
+  if (AUDIO && !fs.existsSync(path.resolve(ROOT, AUDIO))) throw new Error(`audio not found: ${AUDIO}`);
+
   // pick-overrides.json（可选）：有则导出时应用（key = call-site，跨帧稳定）
   const OV_PATH = arg('overrides', 'pick-overrides.json');
   const ovFile = path.resolve(ROOT, OV_PATH);
@@ -86,8 +92,13 @@ try {
       '-vf', `tile=${cols}x${rows}:padding=6:color=0x303030`, '-frames:v', '1', OUT];
   } else {
     frames = Math.round((T1 - T0) * FPS);
+    const audioArgs = AUDIO
+      ? ['-ss', String(AUDIO_START), '-i', path.resolve(ROOT, AUDIO), '-c:a', 'aac', '-b:a', '192k', '-t', String(+(T1 - T0).toFixed(3))]
+      : [];
     ffArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'png', '-framerate', String(FPS), '-i', '-',
+      ...audioArgs,
       '-c:v', cfg.export.codec, '-crf', String(cfg.export.crf), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', OUT];
+    if (AUDIO) console.log(`[export] audio: ${AUDIO} (start ${AUDIO_START}s)`);
   }
 
   const ff = spawn(FFMPEG, ffArgs, { stdio: ['pipe', 'inherit', 'inherit'] });

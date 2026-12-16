@@ -1,12 +1,12 @@
 // 02_photo — M3 第一镜：图片（Ken Burns 缓推）+ 多行文字 + captions 字幕。
 // 素材 = createFilm({assets}) → buildShots(env.assets)（cfg.assets: {name: url}）；
 // 字幕 = data/captions.json → createFilm({captions}) → env.captions。
-import { clamp, lerp, prog, easeOutCubic } from '../engine/geom.js';
+import { clamp, lerp } from '../engine/geom.js';
 import { alpha } from '../engine/palette.js';
 import { textBlock } from '../engine/type.js';
 import { drawCaption } from '../engine/captions.js';
 
-const START = 5;
+const START = 4.5;
 const END = 10;
 
 export function photoShot({ cfg, W, H, assets, captions }) {
@@ -19,12 +19,11 @@ export function photoShot({ cfg, W, H, assets, captions }) {
     id: 'photo',
     start: START,
     end: END,
+    fadeIn: 0.5,
     draw(ctx, t) {
       const k = clamp((t - START) / span);
-      const fade = easeOutCubic(prog(t, START, START + 0.5));
 
       ctx.save();
-      ctx.globalAlpha = fade;
 
       if (img) {
         // Ken Burns：1.0 → 1.08，按画布中心缓推（cover 裁切）
