@@ -1,0 +1,5 @@
+[
+  { "start": 5.2, "end": 6.6, "text": "字幕：数据和代码分家 —— 字幕在 data/captions.json 里" },
+  { "start": 6.6, "end": 8.2, "text": "这一条特意写长一点，超过 maxWidth 会被 drawCaption 自动折行" },
+  { "start": 8.2, "end": 10.0, "text": "第三条字幕，到片尾结束。" }
+]

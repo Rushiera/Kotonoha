@@ -29,10 +29,16 @@
 import { createFilm } from './src/engine/frame.js';
 import { Pick } from './src/engine/pick.js';
 import { setupPickUi } from './src/ui/pick-ui.js';
+import { loadCaptions } from './src/engine/captions.js';
+import { loadImages } from './src/engine/assets.js';
 
 const qs = new URLSearchParams(location.search);
 const isExport = qs.get('mode') === 'export';
 const cfg = await (await fetch('./config.json')).json();
+const assets = await loadImages(cfg.assets || {});
+let captions = [];
+try { captions = await loadCaptions('./data/captions.json'); }
+catch (e) { console.warn('[captions] optional: ' + e.message); }
 const canvas = document.getElementById('view');
 
 if (isExport) {
@@ -40,7 +46,7 @@ if (isExport) {
   document.body.classList.add('export');
   canvas.width = +(qs.get('w') || cfg.canvas.width);
   canvas.height = +(qs.get('h') || cfg.canvas.height);
-  const film = createFilm({ canvas, cfg });
+  const film = createFilm({ canvas, cfg, assets, captions });
   Pick.en = false;   // 无 override 时零开销
   window.__preview = {
     ready: true,
@@ -62,7 +68,7 @@ if (isExport) {
   // 预览：画布按 preview 尺寸；播放 = rAF 墙钟 → t（展示层，不进帧函数）。
   canvas.width = cfg.preview?.width ?? 960;
   canvas.height = cfg.preview?.height ?? 540;
-  const film = createFilm({ canvas, cfg });
+  const film = createFilm({ canvas, cfg, assets, captions });
   const seek = document.getElementById('seek'), tc = document.getElementById('tc'), playBtn = document.getElementById('play');
   seek.max = String(film.duration);
   let t = qs.has('t') ? +qs.get('t') : 0;

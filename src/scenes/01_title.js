@@ -5,7 +5,7 @@ import { text } from '../engine/type.js';
 
 export function titleShot({ cfg, W, H }) {
   const p = cfg.palette, fonts = cfg.fonts;
-  const dur = cfg.timeline?.duration ?? 5;
+  const dur = 5;   // 本镜自己的跨度（cfg.timeline.duration 是全片总长）
 
   return {
     id: 'title',

@@ -6,7 +6,7 @@ import { buildShots } from '../scenes/index.js';
 import { Pick, installPick } from './pick.js';
 import { postState, applyPost, isIdentityPost } from './post.js';
 
-export function createFilm({ canvas, cfg, assets = null }) {
+export function createFilm({ canvas, cfg, assets = null, captions = null }) {
   const W = cfg.canvas.width, H = cfg.canvas.height;
   const palette = cfg.palette;
   const ctx = canvas.getContext('2d');
@@ -14,7 +14,7 @@ export function createFilm({ canvas, cfg, assets = null }) {
   Pick.configure({ W, H });
   ctx.__pick = true;
 
-  const shots = buildShots({ cfg, W, H, assets });
+  const shots = buildShots({ cfg, W, H, assets, captions });
   const duration = cfg.timeline?.duration ?? Math.max(...shots.map((s) => s.end));
   let postOverride = null;   // 测试 / 调试：强制 post 变换（null = 用 cfg）
 
