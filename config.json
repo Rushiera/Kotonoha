@@ -1,7 +1,7 @@
 {
   "canvas": { "width": 1920, "height": 1080, "fps": 30 },
   "preview": { "width": 960, "height": 540 },
-  "timeline": { "duration": 54 },
+  "timeline": { "duration": 340 },
   "palette": {
     "ground": "#161616",
     "ink": "#f4f1ea",

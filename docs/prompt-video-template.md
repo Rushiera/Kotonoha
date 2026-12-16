@@ -207,20 +207,37 @@ node tools/server.mjs                     # → http://127.0.0.1:5173/preview.ht
 `K.pack(name, ctx, t, { W, H, cfg }, opts)` — 调一行就叠一整组画面层，返回可选 fx token。
 `opts.d` = 密度 0..1（不传 = 1）；`opts.x / gx / y` = 锚位（0..1 比例，默认 0.5）。
 
-| pack | 一整套什么 | 常用 opts |
-|:--|:--|:--|
-| `sea` | 光晕 + 数据海 + 尘（高密度加星野） | `{ d, gx }` |
-| `stars` | 光晕 + 星野 + 尘 | `{ d, gx }` |
-| `grid` | 光晕 + 漂移网格 + 海 | `{ d, gx }` |
-| `dust` | 光晕 + 光尘 | `{ d, gx }` |
-| `beam` | 光晕 + 垂直光柱 + 上升粒子 | `{ d, x, width }` |
-| `burst` | 粒子爆 + 扩散环 + flash（返回 fx） | `{ at, dur, x, y, n }` |
-| `blade` | 斜向光刃扫过 | `{ at, dur, y1, y2 }` |
-| `sweep` | 竖向扫光带 | `{ at, dur, x0, x1, y, h, w }` |
-| `rings` | 同心扩散环（持续） | `{ x, y, n, r0, r1, period }` |
+**五类 23 个**（2026-12-17 扩：线 / 形 / 光轨 14 个新类别 —— 换段换词汇，别五段一个样）：
+
+| 类 | pack | 一整套什么 | 常用 opts |
+|:--|:--|:--|:--|
+| 环境 | `sea` | 光晕 + 数据海 + 尘（高密度加星野） | `{ d, gx }` |
+| 环境 | `stars` | 光晕 + 星野 + 尘 | `{ d, gx }` |
+| 环境 | `grid` | 光晕 + 漂移网格 + 海 | `{ d, gx }` |
+| 环境 | `dust` | 光晕 + 光尘 | `{ d, gx }` |
+| 线 | `wave` | n 条正弦波形线（两端收窄） | `{ y, n, amp, hz, k, a }` |
+| 线 | `pulse` | 心电脉冲线（周期尖峰） | `{ y, amp, beat, k, color }` |
+| 线 | `crack` | 裂纹折线（锯齿 + 分支，grow 生长） | `{ x, y, ang, n, len, grow, seed, a }` |
+| 线 | `ladder` | 阶梯折线（n 级台阶） | `{ n, x0, x1, y0, y1 }` |
+| 形 | `hex` | 六边形阵列（逐个点亮生长） | `{ x, y, cols, rows, s, grow, dur }` |
+| 形 | `columns` | 立柱群（高度随 t 波动） | `{ n, x, base, h, bw, gap }` |
+| 形 | `shards` | 旋转三角碎片场 | `{ n, color, a }` |
+| 形 | `frame` | 目标框（四角标，呼吸） | `{ x, y, w, h, color, a }` |
+| 光轨 | `orbit` | 轨道粒子（绕中心椭圆 + 两条轨道环） | `{ x, y, n, r }` |
+| 光轨 | `rays` | 放射光（n 条光楔 + 中心光晕） | `{ x, y, n, len }` |
+| 光轨 | `ripple` | 涟漪（多波源同心椭圆干涉） | `{ srcs, r, period, n }` |
+| 光轨 | `scanbar` | 横向扫描条带（渐变带 + 细线） | `{ speed, phase, from, span, h, a }` |
+| 光轨 | `rain` | 数据雨（竖直下落条） | `{ n, color, a }` |
+| 光轨 | `veil` | 斜向光幕（帘） | `{ x, ang, n, gap, w }` |
+| 光 | `beam` | 光晕 + 垂直光柱 + 上升粒子 | `{ d, x, width }` |
+| 事件 | `burst` | 粒子爆 + 扩散环 + flash（返回 fx） | `{ at, dur, x, y, n }` |
+| 事件 | `blade` | 斜向光刃扫过 | `{ at, dur, y1, y2 }` |
+| 事件 | `sweep` | 竖向扫光带 | `{ at, dur, x0, x1, y, h, w }` |
+| 光 | `rings` | 同心扩散环（持续） | `{ x, y, n, r0, r1, period }` |
 
 **纪律**：一个 pack 内部不要按 `d` 条件性增减 record（`t=1 vs t=3` 要键稳）；d 只缩 alpha / n，不剪 call。
 要叠两层就调两次（例：`K.pack('sea', …)` + `K.pack('beam', …)`）。
+**选类**：一段一个主导类别（段 2 线/轨 · 段 3 形/线 · 段 4 裂纹/碎片 · 段 5 六边形 · 段 6 放射/轨道），同段里同类混排、跨段不重复——「换段换词汇」是反「复用感高」的判据。
 
 ### 5.2 密度过渡（`K.curve`）
 
