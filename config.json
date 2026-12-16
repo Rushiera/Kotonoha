@@ -1,0 +1,15 @@
+{
+  "canvas": { "width": 1920, "height": 1080, "fps": 60 },
+  "preview": { "width": 960, "height": 540 },
+  "timeline": { "duration": 5 },
+  "palette": {
+    "ground": "#161616",
+    "ink": "#f4f1ea",
+    "accent": "#ff5b2e"
+  },
+  "fonts": {
+    "sans": "\"Segoe UI\", system-ui, sans-serif"
+  },
+  "post": { "enabled": false },
+  "export": { "codec": "libx264", "crf": 20 }
+}
