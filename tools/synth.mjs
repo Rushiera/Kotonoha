@@ -21,6 +21,10 @@ const VOICES = {
            harmonics: [[1, 1.0, 'sine'], [2, 0.35, 'triangle']] },
   bell:  { attack: 0.002, decay: 0.60, sustain: 0.15, release: 0.30,
            harmonics: [[1, 1.0, 'sine'], [2.76, 0.30, 'sine'], [5.4, 0.12, 'sine']] },
+  // 鼓组（mode → renderDrum；midi 只当音高参考：kick 低音基频 / snare 腔音；hat 全噪声）
+  kick:  { mode: 'kick',  attack: 0.002, tau: 0.09, drop: 2.5, dropTau: 0.035 },
+  snare: { mode: 'snare', attack: 0.001, tau: 0.10 },
+  hat:   { mode: 'hat',   attack: 0.001, tau: 0.03 },
 };
 
 function oscAt(wave, phase) {
@@ -56,6 +60,34 @@ function renderNote(buf, sr, voiceName, gain, note) {
     if (tt > dur) env *= Math.max(0, 1 - (tt - dur) / spec.release);
     let s = 0;
     for (const [mul, amp, wave] of spec.harmonics) s += amp * oscAt(wave, f0 * mul * tt);
+    buf[idx] += s * env * vel * gain;
+  }
+}
+
+/** 鼓组渲染（mode=kick|snare|hat）——确定性：噪声来自固定种子 LCG，不用 Math.random */
+function renderDrum(buf, sr, voiceName, gain, note) {
+  const [t, dur, midi, vel = 1] = note;
+  const spec = VOICES[voiceName];
+  const i0 = Math.round(t * sr);
+  const n = Math.round(dur * sr);
+  let phase = 0, seed = ((Math.imul(midi | 0, 2654435761) ^ Math.round(t * 1000)) >>> 0) || 1;
+  for (let i = 0; i < n; i++) {
+    const idx = i0 + i;
+    if (idx < 0 || idx >= buf.length) continue;
+    const tt = i / sr;
+    const env = Math.exp(-tt / spec.tau) * (tt < spec.attack ? tt / spec.attack : 1);
+    let s;
+    if (spec.mode === 'kick') {
+      phase += (midiToHz(midi) * (1 + spec.drop * Math.exp(-tt / spec.dropTau))) / sr;
+      s = Math.sin(2 * Math.PI * phase);
+    } else if (spec.mode === 'snare') {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      phase += midiToHz(midi) / sr;
+      s = 0.65 * (seed / 2147483648 - 1) + 0.35 * Math.sin(2 * Math.PI * phase);
+    } else {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      s = seed / 2147483648 - 1;
+    }
     buf[idx] += s * env * vel * gain;
   }
 }
@@ -108,7 +140,8 @@ async function main() {
 
   for (const track of score.tracks) {
     const gain = track.gain ?? 0.5;
-    for (const note of track.notes) renderNote(buf, sr, track.voice, gain, note);
+    const drum = !!VOICES[track.voice]?.mode;
+    for (const note of track.notes) (drum ? renderDrum : renderNote)(buf, sr, track.voice, gain, note);
   }
 
   // 峰值归一（目标 = score.peak，缺省 0.45 —— 普通视频 BGM 不吵）+ 首尾 10ms/30ms 淡入淡出防爆音

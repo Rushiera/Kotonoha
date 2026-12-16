@@ -54,3 +54,10 @@ node tools/synth.mjs --score src/audio/theme.js --out assets/score.wav
 - 鼓组 / 打击乐（无采样；可噪声 + 包络）；滤波 / 混响未做。
 - 当前旋律 12 s 占位（与样片等长）；成片的曲子要按片子时长 / 情绪改 `src/audio/theme.js`。
 - 2026-12-17 已接 `config.audio`：`{ file: "./assets/score.wav", start: 0 }` → out/m3.mp4 aac 44100×1 · 12.000 s（见 `notes/refmv-replay-2026-12-17.md`）。
+﻿
+## 七、后续（2026-12-17 · v2.6）
+
+- 乐谱参数化：`src/audio/theme.js` 改 `buildTheme(duration)`（4 小节循环 Am–F–C–G）；`export default` 读 `config.timeline.duration`——片长变了重摇即等长。buildTheme(12 / 30 / 7) → 5 / 13 / 3 小节。
+- 鼓组 voice：`tools/synth.mjs` 新 `kick / snare / hat`（`mode` 分支 + `renderDrum` · 固定种子 LCG 噪声 → 仍确定性）。`theme.js` 每小节：kick 1/3 拍 · snare 2/4 拍 · hat 反拍。
+- 实测：score.wav 12.000 s · 44.1 kHz mono pcm_s16le · 1,058,444 B · volumedetect mean −20.2 dB / max −6.9 dB · voices 7。
+- 一键回归：`node tools/smoke.mjs` → 14/14 PASS（70.9 s）。

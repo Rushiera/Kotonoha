@@ -6,7 +6,7 @@
 | 路径 | 内容 |
 |:--|:--|
 | `raw/` | 原始证据区（只读 · 候选 JSON 9 件 + 参考件 + 20 仓 clone） |
-| `config.json` · `src/` · `preview.html` · `tools/` | 引擎：`src/engine/{frame,geom,palette,type,pick,post,captions,assets}.js` · `src/scenes/{index,01_title,02_photo,03_end}.js` · `src/ui/pick-ui.js` · `tools/{server,export,pick-selftest,lrc2captions,check}.mjs` |
+| `config.json` · `src/` · `preview.html` · `tools/` | 引擎：`src/engine/{frame,geom,palette,type,pick,post,captions,assets}.js` · `src/scenes/{index,01_title,02_photo,03_end}.js` · `src/ui/pick-ui.js` · `tools/{server,export,pick-selftest,lrc2captions,check,synth,smoke}.mjs` · `src/audio/theme.js` · `src/engine/score.js` |
 | `assets/` · `data/` | 素材（v1 仅图片：`demo.svg` · `demo-tone.wav` 测试音）· 数据（可选 `captions.json`） |
 | `pick-overrides.json` | pick 微调表（`{version,overrides:{key:{dx,dy}}}`；空默认；export 默认读它） |
 | `out/` | 产出（不入仓）：`m2.mp4` · `m2-sheet.png` |
@@ -23,3 +23,4 @@
 - 检查图：`node tools/export.mjs --sheet out/m3-sheet.png --times 0,1,2.5,5,6,7.5,9.8 --cols 4`
 - 动效 QA：`node tools/check.mjs`（250 ms 采样 · still / jump / smallText / shortText / offscreen · `--step N` 调间隔 · `--json`；有 notes → exit 2）
 - 字幕：`node tools/lrc2captions.mjs in.lrc data/captions.json` → `[{start,end,text}]`（可选）
+- 一键回归：`node tools/smoke.mjs`（synth → export → ffprobe 对账 → check → pick-selftest · 14 检查 · 约 71 s）
