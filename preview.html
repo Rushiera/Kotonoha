@@ -5,13 +5,14 @@
 <title>Kotonoha — preview</title>
 <style>
   html, body { margin: 0; background: #0a0a0a; color: #aaa; font: 14px/1.4 system-ui, sans-serif; }
-  #stage { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; }
+  #stage { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; position: relative; }
   canvas { display: block; max-width: 100%; }
   #bar { display: flex; gap: 10px; align-items: center; width: min(960px, 100%); }
+  #pick { width: min(960px, 100%); }
   #seek { flex: 1; }
   #tc { font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
   body.export #stage { padding: 0; gap: 0; }
-  body.export #bar { display: none; }
+  body.export #bar, body.export #pick { display: none; }
 </style>
 </head>
 <body>
@@ -22,9 +23,12 @@
     <input id="seek" type="range" min="0" max="5" step="0.001" value="0">
     <span id="tc">0.000</span>
   </div>
+  <div id="pick"></div>
 </div>
 <script type="module">
 import { createFilm } from './src/engine/frame.js';
+import { Pick } from './src/engine/pick.js';
+import { setupPickUi } from './src/ui/pick-ui.js';
 
 const qs = new URLSearchParams(location.search);
 const isExport = qs.get('mode') === 'export';
@@ -37,6 +41,7 @@ if (isExport) {
   canvas.width = +(qs.get('w') || cfg.canvas.width);
   canvas.height = +(qs.get('h') || cfg.canvas.height);
   const film = createFilm({ canvas, cfg });
+  Pick.en = false;   // 无 override 时零开销
   window.__preview = {
     ready: true,
     duration: film.duration,
@@ -45,6 +50,13 @@ if (isExport) {
     height: canvas.height,
     renderFrame: (t) => film.renderFrame(t),
     toDataURL: () => canvas.toDataURL('image/png'),
+    // export.mjs 读 pick-overrides.json 后注入；有 override 才开捕获（paint 前 translate 生效）
+    setOverrides: (obj) => {
+      const n = Pick.importOverrides(obj);
+      Pick.en = n > 0;
+      return n;
+    },
+    pick: Pick,
   };
 } else {
   // 预览：画布按 preview 尺寸；播放 = rAF 墙钟 → t（展示层，不进帧函数）。
@@ -78,7 +90,16 @@ if (isExport) {
   seek.oninput = () => { stop(); setT(+seek.value); };
 
   setT(t);
-  window.__preview = { ready: true, engine: film, setT };
+  window.__preview = { ready: true, engine: film, setT, pick: Pick };
+  window.__pick = Pick;
+  setupPickUi({
+    canvas,
+    stage: document.getElementById('stage'),
+    host: document.getElementById('pick'),
+    W: cfg.canvas.width, H: cfg.canvas.height,
+    getT: () => t,
+    redraw: () => setT(t),
+  });
 }
 </script>
 </body>

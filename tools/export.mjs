@@ -49,6 +49,16 @@ try {
   await page.waitForFunction(() => window.__preview && window.__preview.ready, null, { timeout: 60000 });
   const duration = await page.evaluate(() => window.__preview.duration);
 
+  // pick-overrides.json（可选）：有则导出时应用（key = call-site，跨帧稳定）
+  const OV_PATH = arg('overrides', 'pick-overrides.json');
+  const ovFile = path.resolve(ROOT, OV_PATH);
+  let ovCount = 0;
+  if (fs.existsSync(ovFile)) {
+    const ov = JSON.parse(fs.readFileSync(ovFile, 'utf8'));
+    ovCount = await page.evaluate((o) => window.__preview.setOverrides(o), ov);
+    console.log(`[export] overrides: ${ovCount} 条 ← ${OV_PATH}`);
+  }
+
   const grab = async (t) => {
     const dataUrl = await page.evaluate((tt) => {
       window.__preview.renderFrame(tt);
