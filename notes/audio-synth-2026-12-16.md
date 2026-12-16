@@ -53,4 +53,4 @@ node tools/synth.mjs --score src/audio/theme.js --out assets/score.wav
 
 - 鼓组 / 打击乐（无采样；可噪声 + 包络）；滤波 / 混响未做。
 - 当前旋律 12 s 占位（与样片等长）；成片的曲子要按片子时长 / 情绪改 `src/audio/theme.js`。
-- 未接 `config.audio`（样片仍用 `assets/demo-tone.wav`）。
+- 2026-12-17 已接 `config.audio`：`{ file: "./assets/score.wav", start: 0 }` → out/m3.mp4 aac 44100×1 · 12.000 s（见 `notes/refmv-replay-2026-12-17.md`）。
