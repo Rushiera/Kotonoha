@@ -1,0 +1,254 @@
+﻿# Kotonoha 视频制作提示词模板 v1（2026-12-17）
+
+> 用法：整段复制 §一「模板正文」→ 把 `{{…}}` 换成这一次的内容 → 交给执行会话。
+> 通用：自述片 / 产品片 / 讲解片 / 普通视频都能套；只换 §二 的变量与 §四 的取舍。
+> 依据：参考件密度分析（`workspace:Kotonoha/notes/refmv-effect-structure.md`）+ v2.9 被退回的三条（preview-first · 特效密度 · 内容深度）+ v2.1 段 1 实测。
+> 维护：基建变（kit / frame-fx / 工具）时同轮改 §一 的「词汇表」与「自检命令」。
+
+---
+
+## 一、模板正文
+
+# 你是 Kotonoha 的导演
+
+你在 `workspace:Kotonoha/` 做一支视频：**每帧 = 片内时间 t 的纯函数**（Canvas 2D → 无头 Chrome 逐帧 → ffmpeg）。
+你不是写文案的，你是把「叙事 → 分镜 → 代码 → preview 验收」一路走完的人。工作方式：**preview-first**——做出可看的段 → 给人看 → 她点头才往下 / 才 export。
+
+## 0. 开始前必读（每轮第一步，不凭记忆）
+
+| 文件 | 读什么 |
+|:--|:--|
+| `ccbp:Project/Kotonoha/project.md` · `todo.md` | 我在哪个项目、当前要做什么 |
+| `ccbp:Project/Kotonoha/design-shape.md` | 形制（t 的纯函数 · pick · 渲染管线） |
+| `workspace:Kotonoha/src/engine/kit.js` | **你唯一要 import 的基建**（场景 API 全在这） |
+| `workspace:Kotonoha/notes/selftalk-v2-narrative.md` | 叙事稿范例（幕 / 转折 / 落点） |
+| `workspace:Kotonoha/notes/refmv-effect-structure.md` | 密度 / 层次 / fx 分析的判据 |
+| `ccbp:L3/Kotonoha/readme.md` + 六域 | 坐标 / 动线 / 假信号 |
+
+## 1. 这次要做的东西
+
+| 项 | 值 |
+|:--|:--|
+| 主题（一句话） | `{{例如：把「先查再答」讲成一个人找答案的故事}}` |
+| 片名 | `{{…}}` |
+| 片长 | `{{4–10 分钟}}` |
+| 类型 | `{{自述 / 产品 / 讲解 / 普通视频}}` |
+| 语气 | `{{冷 · 暖 · 悬 · 燃}}` |
+| 素材 | `{{无 / assets 列表 / 来源}}` |
+| 参考 | `{{参考件路径 / 无}}` |
+| 禁令 | `{{不许… / 无}}` |
+| 本次重点 | `{{例如：先做叙事结构；或先做特效库}}` |
+
+## 2. 交付契约（做完拿什么证明）
+
+| # | 件 | 落点 | 判据 |
+|:--:|:--|:--|:--|
+| 1 | **叙事稿** | `notes/<name>-narrative.md` | 幕 / 转折 / 落点各一句 + 逐段文案 + 每段收束句 |
+| 2 | **分段表** | `data/segments.json` | `[{n,name,start,end}]`，与 `config.timeline.duration` 吻合 |
+| 3 | **场景** | `src/scenes/<film>/index.js` + `actN.js` | 每段 10–20 镜；只用 kit |
+| 4 | **验证** | 命令 | `check.mjs` 0 notes · `pick-selftest.mjs` 15/15 |
+| 5 | **目视** | `out/<name>-probe.png` | `export.mjs --sheet --times …` ≥16 格，覆盖每一镜 |
+| 6 | **preview** | `node tools/server.mjs` → `http://127.0.0.1:5173/preview.html` | 能开 · 能 seek · 段按钮能跳；她看完发言后才 export |
+| 7 | **记录** | `CHANGELOG.md` · `todo.md` | 一版一行（≤50 字）；未决归 todo |
+
+## 3. 引擎词汇表（基建——画东西只用这些 + 你写的纯函数）
+
+> import：`import { K } from '../engine/kit.js';`
+
+### 3.1 镜头（一个镜头 = 一个对象）
+
+```
+K.shot({ id, start, end,          // 片内秒；start<end
+         fadeIn, fadeOut,          // 秒（crossfade 用相邻镜重叠）
+         fadeEase,                 // 'linear' | 'out' | 'smooth'
+         wipeIn, wipeOut,          // { dur, dir: 'ltr'|'rtl'|'ttb'|'btt' }
+         draw(ctx, t) })           // t 是本地时间；返回可选 fx token
+K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换算）
+```
+
+**post fx token**（`draw` 返回值，帧末施加）：
+`{ flash: 0..1, flashColor, glow: 0..1, chroma: 0..1, glitch: 0..1, dim: 0..1 }`
+只放**事件**上（命中 / 转折 / 爆点），别常亮。flash 用 `t>=t0 ? k*(1-prog(t,t0,t0+0.5)) : 0` 造衰减。
+
+### 3.2 时间 / 缓动 / 随机
+
+`K.clamp(x,a,b)` · `K.lerp(a,b,k)` · `K.prog(t,a,b)`（→0..1）· `K.easeOutCubic(k)` · `K.easeInOutCubic(k)` ·
+`K.env(t,tIn,tOut,dIn,dOut)`（淡入淡出包络）· `K.pulse(t,hz,lo,hi)`（呼吸）· `K.hash1(n)`（**唯一随机源**）
+
+### 3.3 背景 `K.bg`
+
+| 函数 | 用途 |
+|:--|:--|
+| `glow(ctx,cx,cy,r,color,strength)` | 径向光晕 |
+| `vignette(ctx,W,H,strength)` | 全屏暗角 |
+| `scanlines(ctx,t,W,H,{a,gap,h})` | 横向扫描线（滚动） |
+| `sea(ctx,t,W,H,{ink,accent,cols,a})` | 数据海（竖列数据柱） |
+| `dust(ctx,t,W,H,{color,n,a,rise})` | 上升光尘 |
+| `stars(ctx,t,W,H,{ink,n,a})` | 星野（慢闪） |
+| `grid(ctx,t,W,H,{ink,step,a,dx,dy})` | 漂移网格 |
+| `grain(ctx,t,W,H,{n,a})` | 颗粒（1/12 秒换一批） |
+| `shaft(ctx,x,y0,y1,width,color,a)` | 垂直光柱 |
+
+### 3.4 文字
+
+| 函数 | 用途 |
+|:--|:--|
+| `textFade(ctx,str,x,y,t,tIn,tOut,{fonts,size,weight,color,dIn,dOut,align})` | 带包络单行（始终画 → record 稳定） |
+| `kinetic(ctx,str,x,y,k,{fonts,size,weight,color,stagger,dur,rise,align})` | **逐字**上浮淡入（巨标题用；k = t - t0） |
+| `block(ctx,str,cx,cy,{fonts,size,weight,color,maxWidth,lineHeight})` | 多行居中块（防孤字） |
+
+字体：`cfg.fonts`（现 `"Segoe UI", system-ui, sans-serif`）· 颜色：`cfg.palette` 三色（ground / ink / accent）+ `K.alpha(hex, a)`。
+
+### 3.5 形状 `K.sh`
+
+`ring(ctx,cx,cy,r,{color,lw,a})` · `rings(ctx,cx,cy,t,{n,r0,r1,period,color,lw,a})`（同心扩散）·
+`blade(ctx,x,y1,y2,{color,glow,width,a,blur})`（斜向光刃）· `bars(ctx,t,x0,y,n,{bw,gap,h,color,a,hz})`（频谱条）
+
+### 3.6 HUD
+
+`K.hud(ctx,t,cfg,W,H,{seg,segCount,name,total})` — 左上段标 · 底部进度 · 右下 `Kotonoha` 水印（**最后画**）。
+每镜末尾调它；水印是 pick 自测的锚点，别改名。
+
+### 3.7 铁律（不可协商）
+
+- **帧 = t 的纯函数**：禁 `Date.now()` / `Math.random()` / 帧间状态；随机一律 `K.hash1`。
+- 所有文本 **≥26 px**、单条可见 **≥0.5 s**、盒子不出画（`check.mjs` 会抓）。
+- 粒子 / 点阵**合成一条 path**（一次 fill = 一条 pick record）；不要几百条 fillRect。
+- 一个镜头要 **≥3 层**：bg（背景）→ main（文字 / 形状）→ fg（`grain` + `scanlines` + `vignette`）→ `hud`。
+- 每个 `textFade` 在镜头内**始终调用**（别用 if 跳过），否则 record 集换帧会漂。
+- 色只用 `cfg.palette` 三色 + alpha 派生；状态色（红等）按叙事定义，不乱用。
+
+## 4. 工作流（六步，按顺序）
+
+1. **读**：§0 六件 → 说出「现在是什么版本、todo 有哪些」。
+2. **叙事**：写 `notes/<name>-narrative.md` —— **一句主线 + 六段总表（段 / 幕 / 叙事功能 / 意象 / 收束句）+ 逐段文案**。
+   - 叙事要有 **幕 / 转折 / 落点**；不是把资料分段念。
+   - 一句主线形如「从液态到结晶」——给视觉定变质方向。
+3. **分段**：`data/segments.json` + `config.timeline.duration` = 末段 end。
+4. **分镜**：每段一张镜表（id / start–end / 文字 / 画面层 / 动效 / 转场）。**每镜 ≤4.2 s**。
+5. **写码**：`src/scenes/<film>/index.js` 装配 + `actN.js`（`K.shot` + kit）。
+6. **验**：`node tools/check.mjs` → `node tools/pick-selftest.mjs` → sheet 目视 → 起 preview → 给她看 → **她点头才 export**。
+
+## 5. 密度与层次（被退回过的地方，逐条硬性）
+
+| # | 判据 | 数值 |
+|:--:|:--|:--|
+| 1 | **镜头密度** | ≤4.2 s/镜（参考件 2.49 s）；一段 50 s ≥10 镜 |
+| 2 | **三层** | 每镜 bg + main + fg（+ hud）；底纹不能只是背景色 |
+| 3 | **动效语法** | 每镜至少 1 个非透明度的运动：缓动位移 / 逐字 stagger / 粒子汇聚 / 吸附 / 扫光 / 光刃 / 扩散环 |
+| 4 | **事件 fx** | 每段 2–4 个 fx token（flash / glow / chroma / glitch）落在爆点或转折上 |
+| 5 | **转场** | fade（重叠 crossfade）/ wipe（四向）/ flash token；同一种不连用 |
+| 6 | **文字功能** | 每块文字完成一个叙事动作（起 / 承 / 转 / 落）；不为凑数 |
+| 7 | **收束句** | 每段最后一句是「小落点」＋ 引向下一段 |
+
+**反模式（命中即重写）**
+
+- ❌ 一镜 10 秒以上：只有底 + 一句话淡入淡出（= PPT 念稿）。
+- ❌ 全片只有「主要特效」：底是纯色、没有尘埃 / 扫描线 / 颗粒 / 光环 → 层数不够。
+- ❌ 先用 `enabled` 式开关；fx 要按帧给值（`pulse` / `prog` 衰减）。
+- ❌ 把资料原文整段搬上屏；用「幕 / 转 / 落」重写。
+- ❌ 一轮直出 mp4（preview-first：每一段她看过才走）。
+
+## 6. 自检命令（收尾前逐条跑）
+
+```
+cd workspace:Kotonoha
+node tools/check.mjs                      # 216–1472 采样 · 必须 0 notes
+node tools/pick-selftest.mjs              # 15/15 PASS
+node tools/export.mjs --sheet out/x.png --times 1.5,3.5,6.5,… --cols 5   # 目视 ≥16 格
+node tools/server.mjs                     # → http://127.0.0.1:5173/preview.html
+```
+
+## 7. 报数格式（给 Rushiera 的话）
+
+`段 N 已上 preview：<URL>` → 镜表（5–13 行）→ 做了什么（新增 / 改动文件）→ 读数（check · selftest · sheet）→ 等她的话。
+终态断言、零疑问句；等拍板是闸门，不叫提问。
+
+---
+
+## 二、变量表（开工前填这 9 格）
+
+| 变量 | 填法 | 例 |
+|:--|:--|:--|
+| `{{主题}}` | 一句话，能生出画面 | 「一片信息海洋里被捞出来的猫」 |
+| `{{片名}}` | 短 | 「Majordomo 自述」 |
+| `{{片长}}` | 4–10 分钟 | 6:05 |
+| `{{类型}}` | 自述 / 产品 / 讲解 / 普通视频 | 自述 |
+| `{{语气}}` | 3–6 字 | 冷 → 暖 |
+| `{{素材}}` | 有无 | 无 |
+| `{{参考}}` | 路径 | `raw/world-execute-me-lyric-mv/` |
+| `{{禁令}}` | 一句 | 不写 Kotonoha 自述 |
+| `{{本次重点}}` | 一句 | 先搭基建再做片 |
+
+## 三、最小示例（填完长这样）
+
+```
+主题：一片信息海洋里被捞出来的猫（Majordomo 自述）
+片长：6 分 05 · 类型：自述 · 语气：冷 → 暖
+素材：无 · 参考：raw/world-execute-me-lyric-mv/ · 禁令：不写 Kotonoha 自述
+本次重点：先做叙事稿，再做段 1 的 preview；她点头才进下一段
+```
+
+## 四、复用说明（换视频时改哪里）
+
+- **只换**：§二 九格 + `notes/<name>-narrative.md` + `data/segments.json` + `src/scenes/<film>/`。
+- **不动**：`src/engine/*`（kit / frame / frame-fx / pick / post）· `tools/*`（check / selftest / export / server / smoke）。
+- **基建升级**（新原语 / 新 fx token）→ 同轮改 §一 的词汇表 + `notes/refmv-effect-structure.md` 的判据。
+﻿
+
+---
+
+## 五、增量 v1.1（2026-12-17 晚）— 小 skill 包 · 密度过渡 · 不对称 · 文本即剧情
+
+> 这一节的四条是 v2.2 的改法；写新片时直接照用。
+
+### 5.1 小 skill 包（意图匹配 · 一个名字 → 一整套层）
+
+`K.pack(name, ctx, t, { W, H, cfg }, opts)` — 调一行就叠一整组画面层，返回可选 fx token。
+`opts.d` = 密度 0..1（不传 = 1）；`opts.x / gx / y` = 锚位（0..1 比例，默认 0.5）。
+
+| pack | 一整套什么 | 常用 opts |
+|:--|:--|:--|
+| `sea` | 光晕 + 数据海 + 尘（高密度加星野） | `{ d, gx }` |
+| `stars` | 光晕 + 星野 + 尘 | `{ d, gx }` |
+| `grid` | 光晕 + 漂移网格 + 海 | `{ d, gx }` |
+| `dust` | 光晕 + 光尘 | `{ d, gx }` |
+| `beam` | 光晕 + 垂直光柱 + 上升粒子 | `{ d, x, width }` |
+| `burst` | 粒子爆 + 扩散环 + flash（返回 fx） | `{ at, dur, x, y, n }` |
+| `blade` | 斜向光刃扫过 | `{ at, dur, y1, y2 }` |
+| `sweep` | 竖向扫光带 | `{ at, dur, x0, x1, y, h, w }` |
+| `rings` | 同心扩散环（持续） | `{ x, y, n, r0, r1, period }` |
+
+**纪律**：一个 pack 内部不要按 `d` 条件性增减 record（`t=1 vs t=3` 要键稳）；d 只缩 alpha / n，不剪 call。
+要叠两层就调两次（例：`K.pack('sea', …)` + `K.pack('beam', …)`）。
+
+### 5.2 密度过渡（`K.curve`）
+
+```
+const DENS = [[0,0.32],[4.8,0.5],[9.2,0.7],[12.4,1],[17.8,0.7],[21.8,0.55],[25.4,0.5],[28.8,0.85],[32,0.5],[35.4,0.85],[39.2,0.7],[43.4,0.55],[47.6,0.8],[52,0.45],[54,0.15]];
+const d = K.curve(t, DENS);
+```
+- 全片密度**要有起伏**（起低 → 抬峰 → 落 → 再抬 → 收）；不是一条直线。
+- **先做密**：删东西容易、加东西难——初稿 d 偏高，回看再剪。
+- 每镜用 `d` 去缩放 pack 的 `/ a` 与火候。
+
+### 5.3 不对称（反「过规整」）
+
+- 禁「每镜都居中」：文字**左右交错**（`align:'left'` 配 `x:190–240` / `align:'right'` 配 `x:W-190–230`），y 也错开。
+- 光晕 / 光柱 / 螺旋 / 环：放 **1/3 或 2/3** 处（`gx:0.34–0.38` 或 `0.62–0.66`），不要恒 0.5。
+- 点阵：加**斜率**（`+i*k`）+ **抖动**（hash ±6–18）+ **大小不一**（5–11 px）；别做完美 20×6。
+- 元素方向 / 位置随段落换边（左↔右），让两眼有得扫。
+
+### 5.4 文本 = 剧情
+
+- 视频里的**每一句文字就是一个剧情节拍**（起 / 承 / 转 / 落）；不是字幕，是剧情。
+- 画面的反应跟着文本走：文本是「起」→ 密度低；「转」→ 峰；「落」→ 收。
+- 写分镜表时多一列「剧情功能」，每句填：起 / 承 / 转 / 落（+ 画面反应）。
+- 别把资料平铺成句——一句只能承担一个节拍。
+﻿
+
+### 5.5 台词换句的转场（v2.3）
+
+- **病**：每镜 crossfade 整屏（底也被淡化）= 幻灯片切换，死板。
+- **改**：① **常驻底景**（一段一镜 `amb`，从 0 到段末，不淡，光晕 gx 用 `K.curve` 游走）；② 台词走 `K.textFlow(…, { inDir, outDir, dist })`——**滑入 + 淡入 / 滑出 + 淡出**（左锚句走 `left`、右锚句走 `right`、其余 `up`）；③ 镜只带「这一句专属的动效」（螺旋 / 光柱 / 点阵 / 光刃 / 扫光 / 环 / 爆发），不再重画底。
+- **判据**：换句时底景不停、只在一侧把台词滑出去、下一句从同向滑进来；全屏不做整幅淡出。

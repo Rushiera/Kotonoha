@@ -5,6 +5,7 @@
 import { buildShots } from '../scenes/index.js';
 import { Pick, installPick } from './pick.js';
 import { postState, applyPost, isIdentityPost } from './post.js';
+import { mergeFx, applyFrameFx } from './frame-fx.js';
 import { clamp, easeOutCubic, easeInOutCubic } from './geom.js';
 
 let fadeScratch = null;
@@ -55,6 +56,7 @@ export function createFilm({ canvas, cfg, assets = null, captions = null }) {
     ctx.globalAlpha = 1;
     ctx.fillStyle = palette.ground;
     ctx.fillRect(0, 0, W, H);
+    const frameFx = {};   // 帧末 post fx token（shot.draw 的返回值合并）
     for (const shot of shots) {
       if (t >= shot.start && t < shot.end) {
         Pick.setShot(shot.id);
@@ -62,8 +64,9 @@ export function createFilm({ canvas, cfg, assets = null, captions = null }) {
         const wipe = shotWipe(shot, t);
         if (a >= 1 && !wipe) {
           ctx.save();
-          shot.draw(ctx, t);
+          const r = shot.draw(ctx, t);
           ctx.restore();
+          mergeFx(frameFx, r);
         } else {
           // fade：先画到离屏（透明底）再按 alpha 合成 —— 相邻镜重叠时即 crossfade
           const sc = getFadeScratch(canvas.width, canvas.height);
@@ -73,8 +76,9 @@ export function createFilm({ canvas, cfg, assets = null, captions = null }) {
           sctx.setTransform(sx, 0, 0, sy, 0, 0);
           sctx.globalAlpha = 1;
           sctx.save();
-          shot.draw(sctx, t);
+          const r = shot.draw(sctx, t);
           sctx.restore();
+          mergeFx(frameFx, r);
           ctx.save();
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.globalAlpha = a;
@@ -103,6 +107,7 @@ export function createFilm({ canvas, cfg, assets = null, captions = null }) {
       Pick.en = false;   // post 的整帧 drawImage 不记 record
       try { applyPost(canvas, post, { W, H, bg: palette.ground }); } finally { Pick.en = en; }
     }
+    applyFrameFx(canvas, frameFx, { W, H, t });
   }
 
   return {
