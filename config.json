@@ -1,7 +1,7 @@
 {
   "canvas": { "width": 1920, "height": 1080, "fps": 60 },
   "preview": { "width": 960, "height": 540 },
-  "timeline": { "duration": 10 },
+  "timeline": { "duration": 12 },
   "palette": {
     "ground": "#161616",
     "ink": "#f4f1ea",
@@ -11,6 +11,7 @@
     "sans": "\"Segoe UI\", system-ui, sans-serif"
   },
   "assets": { "demo": "./assets/demo.svg" },
+  "audio": { "file": "./assets/demo-tone.wav", "start": 0 },
   "post": { "enabled": false, "zoom": { "amount": 0.04, "period": 2 }, "shake": { "amp": 6, "hz": 10 } },
   "export": { "codec": "libx264", "crf": 20 }
 }

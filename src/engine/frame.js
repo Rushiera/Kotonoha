@@ -5,6 +5,7 @@
 import { buildShots } from '../scenes/index.js';
 import { Pick, installPick } from './pick.js';
 import { postState, applyPost, isIdentityPost } from './post.js';
+import { clamp, easeOutCubic, easeInOutCubic } from './geom.js';
 
 let fadeScratch = null;
 function getFadeScratch(w, h) {
@@ -13,12 +14,25 @@ function getFadeScratch(w, h) {
   return fadeScratch;
 }
 
-// 转场：shot 可选 fadeIn / fadeOut（秒）—— start 起 / end 前的线性 alpha
+const FADE_EASE = { linear: (x) => x, out: easeOutCubic, smooth: easeInOutCubic };
+
+// 转场：shot 可选 fadeIn / fadeOut（秒）· fadeEase（linear | out | smooth）
 function shotAlpha(shot, t) {
   let a = 1;
-  if (shot.fadeIn > 0) a = Math.min(a, (t - shot.start) / shot.fadeIn);
-  if (shot.fadeOut > 0) a = Math.min(a, (shot.end - t) / shot.fadeOut);
-  return a < 0 ? 0 : a > 1 ? 1 : a;
+  const ez = FADE_EASE[shot.fadeEase] || FADE_EASE.linear;
+  if (shot.fadeIn > 0) a = Math.min(a, ez(clamp((t - shot.start) / shot.fadeIn)));
+  if (shot.fadeOut > 0) a = Math.min(a, ez(clamp((shot.end - t) / shot.fadeOut)));
+  return a;
+}
+
+// 擦除转场：shot 可选 wipeIn / wipeOut = { dur, dir }（dir: ltr | rtl | ttb | btt）
+function shotWipe(shot, t) {
+  const wi = shot.wipeIn, wo = shot.wipeOut;
+  if (!wi && !wo) return null;
+  let p = 1;
+  if (wi && wi.dur > 0) p = Math.min(p, (t - shot.start) / wi.dur);
+  if (wo && wo.dur > 0) p = Math.min(p, (shot.end - t) / wo.dur);
+  return { dir: (wi || wo).dir || 'ltr', p: clamp(p) };
 }
 
 export function createFilm({ canvas, cfg, assets = null, captions = null }) {
@@ -45,7 +59,8 @@ export function createFilm({ canvas, cfg, assets = null, captions = null }) {
       if (t >= shot.start && t < shot.end) {
         Pick.setShot(shot.id);
         const a = shotAlpha(shot, t);
-        if (a >= 1) {
+        const wipe = shotWipe(shot, t);
+        if (a >= 1 && !wipe) {
           ctx.save();
           shot.draw(ctx, t);
           ctx.restore();
@@ -63,6 +78,14 @@ export function createFilm({ canvas, cfg, assets = null, captions = null }) {
           ctx.save();
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.globalAlpha = a;
+          if (wipe) {
+            const cw = canvas.width, ch = canvas.height, p = wipe.p;
+            if (wipe.dir === 'rtl') ctx.rect(cw * (1 - p), 0, cw * p, ch);
+            else if (wipe.dir === 'ttb') ctx.rect(0, 0, cw, ch * p);
+            else if (wipe.dir === 'btt') ctx.rect(0, ch * (1 - p), cw, ch * p);
+            else ctx.rect(0, 0, cw * p, ch);   // ltr
+            ctx.clip();
+          }
           const en = Pick.en;
           Pick.en = false;   // 合成那次 drawImage 不记 record
           try { ctx.drawImage(sc, 0, 0); } finally { Pick.en = en; }
