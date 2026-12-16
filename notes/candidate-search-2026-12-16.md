@@ -57,3 +57,7 @@
 
 - 12 份新仓**只读 README + 目录**，未逐个实跑（上一轮 8 家已实跑过）。
 - 真正要挖的：`motlab` 的 `check`（动效 QA）· `beats.py` · `audio-check`；`lytune` 的 `sync_lyrics.py` 与 CDP 抓帧；`captions-js` 的双端同渲染；`mediabunny` 的 WebCodecs 路线（对应我们的「逐帧 RGB → ffmpeg」升级备选）。
+﻿
+---
+
+**2026-12-16 后补**：12 家实跑已全部有结果 → `notes/candidate-practice2-2026-12-16.md`（余 8 家）；前 4 家见 F `2026-12-16_motlab-and-refs-hands-on/`。
