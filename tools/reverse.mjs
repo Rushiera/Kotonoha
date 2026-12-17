@@ -1,0 +1,475 @@
+// reverse.mjs — 直接读 mp4 文件（ffmpeg rawvideo 管道）反推基础元素：切点 / 文字轴 / 色板
+//   node tools/reverse.mjs [--src out/selftalk.mp4] [--truth out/reverse/truth.json] [--out out/reverse]
+// 不依赖截图：帧以 rawvideo rgb24 320x180@30fps 流进 Node，逐帧统计（帧差 / 亮像素行带 / 色度直方图）。
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+const argv = process.argv.slice(2);
+const arg = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d; };
+const SRC = path.resolve(root, arg('src', 'out/selftalk.mp4'));
+const TRUTH_FILE = path.resolve(root, arg('truth', 'out/reverse/truth.json'));
+const OUTDIR = path.resolve(root, arg('out', 'out/reverse'));
+const cfg = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
+const FPS = cfg.canvas.fps || 30;
+const DUR = cfg.timeline.duration;
+const RR = 1920 / 320; // 分析分辨率 → 1080p 坐标比
+
+const AW = 320, AH = 180, FRAME_BYTES = AW * AH * 3;
+const TH = 88;       // 文字亮像素 luma 阈值（实测：80 会吃进 lattice 横排 → 13 条误报；88 时 5 条误报）
+const ROW_MIN = 4;   // 一「行亮带」至少该行有这么多亮像素
+const GW = 16, GH = 9, GC = GW * GH, GD = GC * 4;
+let gridSig;
+const gCnt = new Float32Array(GC), gR = new Float32Array(GC), gG = new Float32Array(GC), gB = new Float32Array(GC), gBri = new Float32Array(GC);
+
+// ── 特征容器 ──
+const N = Math.round(DUR * FPS);
+gridSig = new Float32Array(N * GD);
+const mad = new Float32Array(N);         // 相邻帧平均绝对差（0..255）
+const meanLum = new Float32Array(N);
+const brightN = new Int32Array(N);
+const bandsByFrame = new Array(N);       // [{y0,y1,x0,x1,cnt,r,g,b}]
+const colDiff = new Float32Array(N * 16); // 16 列分块帧差（wipe 判形用）
+
+// 色板直方图（量化 4bit/通道）：全局 + 亮像素
+const histAll = new Float64Array(4096);      // 计数（每 3 帧采样）
+const histAllSum = new Float64Array(4096 * 3);
+const histBright = new Float64Array(4096);   // 亮像素（文字候选）
+const histBrightSum = new Float64Array(4096 * 3);
+const histPB = new Float64Array(4096);       // 逐像素亮像素直方图（取纯色用）
+const histPBS = new Float64Array(4096 * 3);
+
+const prevLum = new Uint8Array(AW * AH);
+const lum = new Uint8Array(AW * AH);
+const rowCnt = new Int32Array(AH), rowMin = new Int16Array(AH), rowMax = new Int16Array(AH);
+const rowSR = new Float64Array(AH), rowSG = new Float64Array(AH), rowSB = new Float64Array(AH);
+
+function processFrame(buf, f) {
+  // 1) luma + 行投影 + 帧差 + 16x9 网格签名
+  let madSum = 0, lumSum = 0, bn = 0;
+  rowCnt.fill(0); rowMin.fill(AW); rowMax.fill(-1); rowSR.fill(0); rowSG.fill(0); rowSB.fill(0);
+  gCnt.fill(0); gR.fill(0); gG.fill(0); gB.fill(0); gBri.fill(0);
+  const cols = new Float64Array(16);
+  for (let y = 0; y < AH; y++) {
+    const ro = y * AW, gy = (y * GH / AH) | 0;
+    let cnt = 0, mn = AW, mx = -1, sr = 0, sg = 0, sb = 0;
+    for (let x = 0; x < AW; x++) {
+      const p = ro + x, o = p * 3;
+      const r = buf[o], g = buf[o + 1], b = buf[o + 2];
+      const l = (r * 77 + g * 150 + b * 29) >> 8;
+      lum[p] = l;
+      lumSum += l;
+      const gi = gy * GW + ((x * GW / AW) | 0);
+      gCnt[gi]++; gR[gi] += r; gG[gi] += g; gB[gi] += b;
+      if (f > 0) {
+        const d = Math.abs(l - prevLum[p]);
+        madSum += d;
+        cols[(x * 16 / AW) | 0] += d;
+      }
+      if (l > TH) {
+        cnt++; if (x < mn) mn = x; if (x > mx) mx = x;
+        sr += r; sg += g; sb += b;
+        gBri[gi]++;
+        const q = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+        histPB[q]++; histPBS[q * 3] += r; histPBS[q * 3 + 1] += g; histPBS[q * 3 + 2] += b;
+      }
+    }
+    if (cnt > 0) {
+      rowCnt[y] = cnt; rowMin[y] = mn; rowMax[y] = mx;
+      rowSR[y] = sr; rowSG[y] = sg; rowSB[y] = sb;
+      bn += cnt;
+    }
+  }
+  for (let g = 0; g < GC; g++) {
+    const c = gCnt[g] || 1, o = f * GD + g * 4;
+    gridSig[o] = gR[g] / c; gridSig[o + 1] = gG[g] / c; gridSig[o + 2] = gB[g] / c; gridSig[o + 3] = gBri[g];
+  }
+  brightN[f] = bn;
+  meanLum[f] = lumSum / (AW * AH);
+  if (f > 0) {
+    mad[f] = madSum / (AW * AH);
+    for (let k = 0; k < 16; k++) colDiff[f * 16 + k] = cols[k] / (AH * (AW / 16));
+  }
+  prevLum.set(lum);
+
+  // 2) 行带（文字行候选）
+  const bands = [];
+  let y = 0;
+  while (y < AH) {
+    if (rowCnt[y] < ROW_MIN) { y++; continue; }
+    let y0 = y, y1 = y, gap = 0;
+    let x0 = rowMin[y], x1 = rowMax[y], cnt = rowCnt[y];
+    let sr = rowSR[y], sg = rowSG[y], sb = rowSB[y];
+    let yy = y + 1;
+    while (yy < AH) {
+      if (rowCnt[yy] >= ROW_MIN) {
+        if (rowMin[yy] < x0) x0 = rowMin[yy]; if (rowMax[yy] > x1) x1 = rowMax[yy];
+        cnt += rowCnt[yy]; sr += rowSR[yy]; sg += rowSG[yy]; sb += rowSB[yy];
+        y1 = yy; gap = 0; yy++;
+      } else if (gap < 1 && yy + 1 < AH && rowCnt[yy + 1] >= ROW_MIN) { gap++; yy++; }
+      else break;
+    }
+    const h = y1 - y0 + 1, w = x1 - x0 + 1;
+    if (h >= 2 && h <= 80 && w >= 6 && cnt >= 12) {
+      bands.push({ y0, y1, x0, x1, cnt, r: Math.round(sr / cnt), g: Math.round(sg / cnt), b: Math.round(sb / cnt) });
+    }
+    y = yy;
+  }
+  bandsByFrame[f] = bands;
+
+  // 3) 色板直方图
+  if (f % 3 === 0) {
+    for (let p = 0; p < AW * AH; p += 3) {
+      const o = p * 3, r = buf[o], g = buf[o + 1], b = buf[o + 2];
+      const q = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      histAll[q]++; histAllSum[q * 3] += r; histAllSum[q * 3 + 1] += g; histAllSum[q * 3 + 2] += b;
+    }
+  }
+  for (const bd of bands) {
+    // 用行带均值色（已平均）量化
+    const q = ((bd.r >> 4) << 8) | ((bd.g >> 4) << 4) | (bd.b >> 4);
+    histBright[q] += bd.cnt; histBrightSum[q * 3] += bd.r * bd.cnt; histBrightSum[q * 3 + 1] += bd.g * bd.cnt; histBrightSum[q * 3 + 2] += bd.b * bd.cnt;
+  }
+}
+
+// ── 解码 ──
+const ffmpeg = path.join(root, 'node_modules/ffmpeg-static/ffmpeg.exe');
+const ffArgs = ['-hide_banner', '-loglevel', 'error', '-i', SRC, '-an', '-vf', `scale=${AW}:${AH}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'];
+const t0 = Date.now();
+let fIdx = 0, pending = Buffer.alloc(0);
+const proc = spawn(ffmpeg, ffArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+let stderr = '';
+proc.stderr.on('data', (d) => { stderr += d.toString().slice(0, 2000); });
+
+await new Promise((resolve, reject) => {
+  proc.stdout.on('data', (chunk) => {
+    pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
+    let off = 0;
+    while (pending.length - off >= FRAME_BYTES) {
+      if (fIdx < N) processFrame(pending.subarray(off, off + FRAME_BYTES), fIdx);
+      fIdx++; off += FRAME_BYTES;
+    }
+    pending = pending.subarray(off);
+  });
+  proc.on('close', (code) => code === 0 ? resolve() : reject(new Error('ffmpeg exit ' + code + ' ' + stderr)));
+});
+console.log(`[decode] ${fIdx} frames in ${((Date.now() - t0) / 1000).toFixed(1)} s · ${AW}x${AH} rgb24`);
+
+// ════════════════════════════════════════════════════════════════
+// 1) 切点检测
+// ════════════════════════════════════════════════════════════════
+// 1) 切点检测 —— 双侧窗「大范围色变化」评分（16x9 网格色的 pre/post 均值差，三尺度取 max）
+function sigScore(i, k) {
+  let s = 0;
+  for (let d = 1; d <= k; d++) {
+    const a = (i - d) * GD, b = (i + d) * GD;
+    for (let q = 0; q < GC; q++) {
+      const o = q * 4;
+      s += Math.abs(gridSig[a + o] - gridSig[b + o]) + Math.abs(gridSig[a + o + 1] - gridSig[b + o + 1]) + Math.abs(gridSig[a + o + 2] - gridSig[b + o + 2]);
+    }
+  }
+  return s / (k * GC * 3);
+}
+const cutS = new Float32Array(N);
+for (let i = 13; i < N - 13; i++) cutS[i] = Math.max(sigScore(i, 3), sigScore(i, 6), sigScore(i, 12));
+const cutCand = [];
+for (let i = 2; i < N - 2; i++) if (cutS[i] > cutS[i - 1] && cutS[i] >= cutS[i + 1] && cutS[i] > 0.5) cutCand.push(i);
+cutCand.sort((a, b) => cutS[b] - cutS[a]);
+const cutTaken = new Uint8Array(N);
+const cutPeaks = [];
+for (const i of cutCand) {
+  if (cutTaken[i]) continue;
+  cutPeaks.push(i);
+  for (let k = -18; k <= 18; k++) { const j = i + k; if (j >= 0 && j < N) cutTaken[j] = 1; }
+}
+const bgOfCut = (i) => { const b = []; for (let k = -90; k <= 90; k++) { const j = i + k; if (Math.abs(k) > 20 && j >= 0 && j < N) b.push(cutS[j]); } b.sort((x, y) => x - y); return b.length ? b[b.length >> 1] : 0; };
+const cuts = [{ t: 0, peak: 0, ratio: 0, dur: 0 }];   // 片头：无前帧可比的边界
+for (const i of cutPeaks) {
+  const s = cutS[i], bm = bgOfCut(i), ratio = s / Math.max(0.1, bm);
+  if (ratio >= 2 && s >= 1.5) cuts.push({ t: +(i / FPS).toFixed(3), peak: +s.toFixed(2), ratio: +ratio.toFixed(1), dur: 0 });
+}
+cuts.sort((a, b) => a.t - b.t);
+
+// ════════════════════════════════════════════════════════════════
+// 2) 文字轴：把周帧行带串成 track
+// ════════════════════════════════════════════════════════════════
+function yOverlap(a, b) { return Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) + 1; }
+function xOverlap(a, b) { return Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 1; }
+const tracks = [];
+{
+  let active = [];
+  const finish = (tr) => { if (tr.n > 0) tracks.push(tr); };
+  for (let f = 0; f < N; f++) {
+    const bands = bandsByFrame[f] || [];
+    const usedTr = new Set();
+    for (const b of bands) {
+      let best = null, bs = 0;
+      for (const tr of active) {
+        if (f - tr.lastF > 5) continue;
+        if (usedTr.has(tr)) continue;
+        const ov = yOverlap(tr.last, b);
+        if (ov < Math.min(b.y1 - b.y0 + 1, tr.last.y1 - tr.last.y0 + 1) * 0.35) continue;
+        const xo = xOverlap(tr.last, b);
+        const score = ov + Math.max(0, xo) * 0.4;
+        if (score > bs) { bs = score; best = tr; }
+      }
+      if (best) {
+        usedTr.add(best);
+        best.last = b; best.lastF = f; best.frames.push(b); best.n++;
+        best.tEnd = f / FPS;
+      } else {
+        const tr = { f0: f, f1: f, lastF: f, tStart: f / FPS, tEnd: f / FPS, last: b, frames: [b], n: 1 };
+        active.push(tr); usedTr.add(tr);
+      }
+    }
+    active = active.filter((tr) => {
+      if (f - tr.lastF > 5) { finish(tr); return false; }
+      return true;
+    });
+  }
+  for (const tr of active) finish(tr);
+}
+// 汇总 track 统计（中位框）
+const normTracks = [];
+for (const tr of tracks) {
+  const n = tr.frames.length;
+  const ys0 = tr.frames.map((b) => b.y0).sort((a, b) => a - b);
+  const ys1 = tr.frames.map((b) => b.y1).sort((a, b) => a - b);
+  const xs0 = tr.frames.map((b) => b.x0).sort((a, b) => a - b);
+  const xs1 = tr.frames.map((b) => b.x1).sort((a, b) => a - b);
+  const ux0 = Math.min(...tr.frames.map((b) => b.x0)), ux1 = Math.max(...tr.frames.map((b) => b.x1));
+  const uy0 = Math.min(...tr.frames.map((b) => b.y0)), uy1 = Math.max(...tr.frames.map((b) => b.y1));
+  const med = (a) => a[a.length >> 1];
+  // 颜色分类
+  let r = 0, g = 0, b = 0, c = 0;
+  for (const fr of tr.frames) { r += fr.r * fr.cnt; g += fr.g * fr.cnt; b += fr.b * fr.cnt; c += fr.cnt; }
+  r /= c; g /= c; b /= c;
+  let cls = 'ink';
+  if (r - g > 70 && g - b < 30 && g < 120) cls = 'err';
+  else if (r - g > 45 && r - b > 70) cls = 'accent';
+  normTracks.push({
+    tStart: +tr.tStart.toFixed(3), tEnd: +tr.tEnd.toFixed(3), dur: +((tr.tEnd - tr.tStart) + 1 / FPS).toFixed(3), n,
+    y0: +(med(ys0) * RR).toFixed(0), y1: +(med(ys1) * RR).toFixed(0), x0: +(med(xs0) * RR).toFixed(0), x1: +(med(xs1) * RR).toFixed(0),
+    ubox: [+(ux0 * RR).toFixed(0), +(uy0 * RR).toFixed(0), +(ux1 * RR).toFixed(0), +(uy1 * RR).toFixed(0)],
+    color: [Math.round(r), Math.round(g), Math.round(b)], cls,
+  });
+}
+// HUD 过滤：左上段标（y≤115 & x0≤400）与底部条/水印（y0≥980）→ 单独归类，不进文字轴指标
+const hudTracks = normTracks.filter((t) => (t.y1 <= 115 && t.x0 <= 400) || (t.y0 >= 980));
+// 文字带形状过滤：高≥18（1080 坐标）· 宽高比 1.3–25（挡方块光标 / 长横线 / 竖条）
+const textTracks = normTracks.filter((t) => {
+  if (hudTracks.includes(t)) return false;
+  if (t.dur < 0.2) return false;
+  const w = t.x1 - t.x0, h = t.y1 - t.y0;
+  if (h < 18) return false;
+  const asp = w / Math.max(1, h);
+  return asp >= 1.3 && asp <= 45;
+});
+
+// ════════════════════════════════════════════════════════════════
+// 3) 色板
+// ════════════════════════════════════════════════════════════════
+function srgb2lab(r, g, b) {
+  const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const R = f(r), G = f(g), B = f(b);
+  let X = (R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047;
+  let Y = (R * 0.2126 + G * 0.7152 + B * 0.0722) / 1.0;
+  let Z = (R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883;
+  const f2 = (t) => t > 0.008856 ? Math.cbrt(t) : (7.787 * t + 16 / 116);
+  X = f2(X); Y = f2(Y); Z = f2(Z);
+  return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+}
+function dE(c1, c2) {
+  const a = srgb2lab(...c1), b = srgb2lab(...c2);
+  return Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2);
+}
+function hex2rgb(h) { h = h.replace('#', ''); if (h.length === 3) h = [...h].map((c) => c + c).join(''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+
+// 全像素 top bin → ground
+let gi = 0, gc = 0;
+for (let q = 0; q < 4096; q++) if (histAll[q] > gc) { gc = histAll[q]; gi = q; }
+const ground = [histAllSum[gi * 3] / gc, histAllSum[gi * 3 + 1] / gc, histAllSum[gi * 3 + 2] / gc];
+
+// 亮像素按「相对 ground 的方向」分三类（α 混合沿 ground→纯色 的射线走，方向不变）；纯色 = ground + 单位方向 × 半径高分位
+const clsAcc = { ink: [], accent: [], err: [] };
+function clsOf(r, g, b) {
+  const vr = r - ground[0], vg = g - ground[1], vb = b - ground[2];
+  const L = Math.hypot(vr, vg, vb); if (L < 25 || vr <= 0) return null;
+  const gr = vg / vr, br = vb / vr;
+  if (Math.abs(gr - 0.99) < 0.12 && Math.abs(br - 0.95) < 0.16) return 'ink';
+  if (gr > 0.17 && gr < 0.48 && br > 0.02 && br < 0.22) return 'accent';
+  if (gr > 0.06 && gr < 0.20 && Math.abs(gr - br) < 0.07) return 'err';
+  return null;
+}
+for (let q = 0; q < 4096; q++) {
+  const c = histPB[q]; if (c < 1) continue;
+  const r = histPBS[q * 3] / c, g = histPBS[q * 3 + 1] / c, b = histPBS[q * 3 + 2] / c;
+  const k = clsOf(r, g, b);
+  if (k) clsAcc[k].push({ r, g, b, c });
+}
+function pickPure(list) {
+  let dx = 0, dy = 0, dz = 0, tot = 0;
+  for (const x of list) {
+    const v = [x.r - ground[0], x.g - ground[1], x.b - ground[2]];
+    const L = Math.hypot(v[0], v[1], v[2]); if (L <= 0) continue;
+    const w = x.c * L;
+    dx += v[0] / L * w; dy += v[1] / L * w; dz += v[2] / L * w; tot += i_weight(w);
+  }
+  function i_weight(w) { return w; }
+  const n = Math.hypot(dx, dy, dz) || 1; const u = [dx / n, dy / n, dz / n];
+  const arr = list.map((x) => ({ L: Math.hypot(x.r - ground[0], x.g - ground[1], x.b - ground[2]), c: x.c })).sort((a, b) => a.L - b.L);
+  const total = arr.reduce((s, x) => s + x.c, 0);
+  let cum = 0, R = 0; const target = total * 0.995;
+  for (const x of arr) { cum += x.c; if (cum >= target) { R = x.L; break; } }
+  if (process.argv.includes('--debug')) console.log('[dbg pure]', list.length, 'bins · R=', R.toFixed(1), 'u=', u.map((v) => v.toFixed(2)).join(','));
+  return [ground[0] + u[0] * R, ground[1] + u[1] * R, ground[2] + u[2] * R];
+}
+const measured = { ground, ink: pickPure(clsAcc.ink), accent: pickPure(clsAcc.accent), err: pickPure(clsAcc.err) };
+
+// ════════════════════════════════════════════════════════════════
+// 4) 与真值对账
+// ════════════════════════════════════════════════════════════════
+const truth = JSON.parse(fs.readFileSync(TRUTH_FILE, 'utf8'));
+
+// 4.1 切点
+const truthCuts = truth.cuts.slice();
+const TOL = 0.35;
+const usedDet = new Set();
+const cutMatches = [];
+const cutMissed = [];
+for (const tc of truthCuts) {
+  let bi = -1, bd = 1e9;
+  cuts.forEach((c, i) => { if (usedDet.has(i)) return; const d = Math.abs(c.t - tc); if (d < bd) { bd = d; bi = i; } });
+  if (bi >= 0 && bd <= TOL) { usedDet.add(bi); cutMatches.push({ truth: tc, det: cuts[bi].t, err: +(cuts[bi].t - tc).toFixed(3), dur: cuts[bi].dur, peak: cuts[bi].peak }); }
+  else cutMissed.push({ truth: tc, nearest: bi >= 0 ? cuts[bi].t : null, d: bi >= 0 ? +bd.toFixed(3) : null });
+}
+const cutFalse = cuts.filter((c, i) => !usedDet.has(i)).map((c) => ({ t: c.t, peak: c.peak, dur: c.dur }));
+const absErrs = cutMatches.map((m) => Math.abs(m.err)).sort((a, b) => a - b);
+const cutMetrics = {
+  truth: truthCuts.length, detected: cuts.length, matched: cutMatches.length,
+  recall: +(cutMatches.length / truthCuts.length).toFixed(3),
+  precision: +(cutMatches.length / Math.max(1, cuts.length)).toFixed(3),
+  medianAbsErr: +(absErrs[absErrs.length >> 1] ?? null), p90AbsErr: +(absErrs[Math.floor(absErrs.length * 0.9)] ?? null), maxAbsErr: +(absErrs[absErrs.length - 1] ?? null),
+  meanBias: +(cutMatches.reduce((s, m) => s + m.err, 0) / Math.max(1, cutMatches.length)).toFixed(3),
+  missed: cutMissed, false: cutFalse,
+};
+
+// 4.2 文字轴
+const tTruth = truth.texts.map((e) => ({
+  ...e,
+  // 真值近似带（1080 坐标）：alphabetic baseline
+  band: [Math.round(e.y - e.size * 0.85), Math.round(e.y + e.size * 0.28)],
+}));
+const tDet = textTracks.map((t) => ({ ...t }));
+const pairs = [];
+tTruth.forEach((e, i) => {
+  tDet.forEach((d, j) => {
+    const ov = Math.min(e.tOut, d.tEnd) - Math.max(e.tIn, d.tStart);
+    if (ov < 0.12) return;
+    const yOv = Math.min(e.band[1], d.y1) - Math.max(e.band[0], d.y0);
+    const yNear = (yOv >= Math.min(e.band[1] - e.band[0], d.y1 - d.y0) * 0.2) || (Math.abs((e.band[0] + e.band[1]) / 2 - (d.y0 + d.y1) / 2) < 70);
+    if (!yNear) return;
+    const cover = ov / Math.max(0.05, Math.min(e.tOut - e.tIn + 1 / FPS, d.dur));
+    pairs.push({ i, j, ov, cover, score: cover + ov * 0.2 });
+  });
+});
+pairs.sort((a, b) => b.score - a.score);
+const usedT = new Set(), usedD = new Set(), textMatches = [];
+for (const p of pairs) {
+  if (usedT.has(p.i) || usedD.has(p.j)) continue;
+  usedT.add(p.i); usedD.add(p.j);
+  const e = tTruth[p.i], d = tDet[p.j];
+  textMatches.push({
+    text: e.text, kind: e.kind, size: e.size,
+    tIn: e.tIn, tOut: e.tOut, dStart: d.tStart, dEnd: d.tEnd,
+    startErr: +(d.tStart - e.tIn).toFixed(3), endErr: +(d.tEnd - e.tOut).toFixed(3),
+    cover: +p.cover.toFixed(2),
+    yErr: +(((d.y0 + d.y1) / 2) - ((e.band[0] + e.band[1]) / 2)).toFixed(0),
+  });
+}
+const tMissed = tTruth.filter((_, i) => !usedT.has(i)).map((e) => ({ text: e.text.slice(0, 24), kind: e.kind, tIn: e.tIn, tOut: e.tOut, size: e.size, band: e.band }));
+const tFalse = tDet.filter((_, j) => !usedD.has(j)).map((d) => ({ tStart: d.tStart, tEnd: d.tEnd, y0: d.y0, y1: d.y1, x0: d.x0, x1: d.x1, dur: d.dur, cls: d.cls }));
+const sErrs = textMatches.map((m) => Math.abs(m.startErr)).sort((a, b) => a - b);
+const eErrs = textMatches.map((m) => Math.abs(m.endErr)).sort((a, b) => a - b);
+const textMetrics = {
+  truth: tTruth.length, detected: tDet.length, matched: textMatches.length,
+  recall: +(textMatches.length / tTruth.length).toFixed(3),
+  precision: +(textMatches.length / Math.max(1, tDet.length)).toFixed(3),
+  startMedianAbsErr: +(sErrs[sErrs.length >> 1] ?? null), startP90: +(sErrs[Math.floor(sErrs.length * 0.9)] ?? null),
+  endMedianAbsErr: +(eErrs[eErrs.length >> 1] ?? null), endP90: +(eErrs[Math.floor(eErrs.length * 0.9)] ?? null),
+  coverMean: +(textMatches.reduce((s, m) => s + m.cover, 0) / Math.max(1, textMatches.length)).toFixed(2),
+  missed: tMissed, false: tFalse,
+};
+
+// 4.3 色板 ΔE
+const palTruth = truth.palette;
+const paletteMetrics = {};
+for (const [k, hex] of Object.entries({ ground: palTruth.ground, ink: palTruth.ink, accent: palTruth.accent, err: palTruth.err })) {
+  const m = measured[k];
+  paletteMetrics[k] = {
+    truth: hex, truthRgb: hex2rgb(hex),
+    measured: m ? m.map((v) => Math.round(v)) : null,
+    dE: m ? +dE(m, hex2rgb(hex)).toFixed(2) : null,
+  };
+}
+
+// ════════════════════════════════════════════════════════════════
+// 5) 落盘
+// ════════════════════════════════════════════════════════════════
+fs.mkdirSync(OUTDIR, { recursive: true });
+const analysis = {
+  meta: { src: path.relative(root, SRC).replace(/\\/g, '/'), fps: FPS, duration: DUR, frames: fIdx, analysisRes: [AW, AH], frameBytes: FRAME_BYTES, generatedAt: new Date().toISOString() },
+  cuts: cuts.map((c) => ({ t: c.t, peak: c.peak, dur: c.dur })),
+  textTracks: textTracks,
+  hudTracks: hudTracks,
+  palette: { measured, truth: palTruth, metrics: paletteMetrics },
+  metrics: { cut: cutMetrics, text: textMetrics, palette: paletteMetrics },
+  series: { mad: Array.from(mad).map((v) => +v.toFixed(2)) },
+};
+fs.writeFileSync(path.join(OUTDIR, 'analysis.json'), JSON.stringify(analysis));
+
+// 报告（小）
+const lines = [];
+lines.push('# 反推闭环报告 — out/selftalk.mp4 vs act1–6 真值');
+lines.push('');
+lines.push(`- 解码：${AW}x${AH}@${FPS} · ${fIdx} 帧 · 直接读文件（ffmpeg rawvideo 管道）`);
+lines.push(`- 真值：${truth.counts.shots} 镜 / ${truth.counts.texts} 句 / ${truth.counts.chars} 字 / 切点 ${truth.cuts.length}`);
+lines.push('');
+lines.push('## 1 切点');
+lines.push(`- 检出 ${cutMetrics.detected} · 命中 ${cutMetrics.matched}/${cutMetrics.truth}（recall ${cutMetrics.recall} · precision ${cutMetrics.precision}）`);
+lines.push(`- 误差 |Δ|：median ${cutMetrics.medianAbsErr}s · p90 ${cutMetrics.p90AbsErr}s · max ${cutMetrics.maxAbsErr}s · bias ${cutMetrics.meanBias}s（容差 ±${TOL}s）`);
+lines.push(`- 漏检 ${cutMetrics.missed.length} · 误报 ${cutMetrics.false.length}`);
+lines.push('');
+lines.push('## 2 文字轴');
+lines.push(`- 检出 track ${textMetrics.detected} · 命中 ${textMetrics.matched}/${textMetrics.truth}（recall ${textMetrics.recall} · precision ${textMetrics.precision}）`);
+lines.push(`- 起点误差 median ${textMetrics.startMedianAbsErr}s · p90 ${textMetrics.startP90}s · 终点 median ${textMetrics.endMedianAbsErr}s · p90 ${textMetrics.endP90}s`);
+lines.push(`- 覆盖均值 ${textMetrics.coverMean} · 漏检 ${tMissed.length} · 误报 ${tFalse.length}`);
+lines.push('');
+lines.push('## 3 色板');
+lines.push('| 色 | 真值 | 测得 | ΔE |');
+lines.push('|:--|:--|:--|--:|');
+for (const [k, v] of Object.entries(paletteMetrics)) lines.push(`| ${k} | ${v.truth} | ${v.measured ? 'rgb(' + v.measured.join(',') + ')' : '—'} | ${v.dE ?? '—'} |`);
+lines.push('');
+lines.push('## 4 残差（必须出声）');
+lines.push(`- 切点漏检：${JSON.stringify(cutMetrics.missed.slice(0, 16))}`);
+lines.push(`- 切点误报：${JSON.stringify(cutMetrics.false.slice(0, 16))}`);
+lines.push(`- 文字漏检：${JSON.stringify(tMissed.slice(0, 20))}`);
+lines.push(`- 文字误报：${JSON.stringify(tFalse.slice(0, 16))}`);
+lines.push('');
+lines.push('## 5 文字轴匹配明细（前 30）');
+lines.push('| 句 | kind | tIn | tOut | 检出起 | 检出止 | startErr | endErr | cover | yErr |');
+lines.push('|:--|:--|--:|--:|--:|--:|--:|--:|--:|--:|');
+for (const m of textMatches.slice(0, 30)) lines.push(`| ${m.text.slice(0, 16)} | ${m.kind} | ${m.tIn} | ${m.tOut} | ${m.dStart} | ${m.dEnd} | ${m.startErr} | ${m.endErr} | ${m.cover} | ${m.yErr} |`);
+fs.writeFileSync(path.join(OUTDIR, 'report.md'), lines.join('\n'));
+
+console.log('[cuts] detected', cuts.length, '· matched', cutMetrics.matched, '/', cutMetrics.truth,
+  '· recall', cutMetrics.recall, '· precision', cutMetrics.precision,
+  '· medErr', cutMetrics.medianAbsErr, '· p90', cutMetrics.p90AbsErr, '· bias', cutMetrics.meanBias);
+console.log('[text] tracks', textTracks.length, '· matched', textMetrics.matched, '/', textMetrics.truth,
+  '· recall', textMetrics.recall, '· precision', textMetrics.precision,
+  '· start med', textMetrics.startMedianAbsErr, '· end med', textMetrics.endMedianAbsErr, '· cover', textMetrics.coverMean);
+console.log('[palette]', Object.entries(paletteMetrics).map(([k, v]) => `${k} ΔE=${v.dE}`).join(' · '));
+console.log('[out]', path.relative(root, OUTDIR));
