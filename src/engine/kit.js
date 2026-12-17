@@ -4,7 +4,7 @@
 // 纪律：t 的纯函数；随机走 hash1（禁 Math.random / Date）；粒子走单 path（一条 pick record）。
 import { clamp, lerp, prog, easeOutCubic, easeInOutCubic } from './geom.js';
 import { alpha } from './palette.js';
-import { text, textBlock, wrapLines } from './type.js';
+import { text, textBlock, wrapLines, fontOf } from './type.js';
 import * as fxo from './fx.js';
 
 export const hash1 = fxo.hash1;
@@ -674,6 +674,307 @@ const PACKS = {
     }
     ctx.restore();
   },
+
+  // ── 粒子类：swarm · sparks · bokeh ──────────────────────────────
+  /** 群游：粒子绕一个漂移的吸引点转（李萨如轨迹）。o: {x,y,n,r,color,d} */
+  swarm(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const n = o.n ?? 90, R = o.r ?? 300;
+    const cx0 = (o.x ?? 0.5) * W + Math.sin(t * 0.5) * R * 1.3;
+    const cy0 = (o.y ?? 0.5) * H + Math.cos(t * 0.37) * R * 0.6;
+    ctx.save();
+    ctx.fillStyle = alpha(o.color ?? pc.accent, 0.22 + 0.34 * d);
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const sd = i * 4.37 + 0.8;
+      const orb = (36 + hash1(sd) * 250) * (0.5 + 0.5 * d);
+      const ph = t * (0.45 + hash1(sd + 2) * 0.85) + hash1(sd + 3) * 6.28;
+      const x = cx0 + Math.cos(ph) * orb + (hash1(sd + 5) - 0.5) * 60;
+      const y = cy0 + Math.sin(ph * 0.8) * orb * 0.6 + (hash1(sd + 7) - 0.5) * 40;
+      const s = 2 + hash1(sd + 9) * 5 * (0.4 + 0.6 * d);
+      ctx.rect(x - s / 2, y - s / 2, s, s);
+    }
+    ctx.fill();
+    ctx.restore();
+  },
+
+  /** 斜落火花：短斜线段沿一个斜角下落。o: {n, ang, len, color, d} */
+  sparks(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const n = o.n ?? 48, ang = o.ang ?? 0.95, len = o.len ?? 30;
+    const cs = Math.cos(ang), sn = Math.sin(ang);
+    const span = H + 260;
+    ctx.save();
+    ctx.strokeStyle = alpha(o.color ?? pc.ink, 0.2 + 0.3 * d);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const sd = i * 7.77 + 1.1;
+      const v = 150 + hash1(sd + 2) * 260;
+      const y = (hash1(sd) * span + t * v) % span - 130;
+      const x = hash1(sd + 4) * (W + 200) - 100 - (y / sn) * cs * 0.25;
+      const l = len * (0.5 + hash1(sd + 6) * 0.9);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - cs * l, y - sn * l);
+    }
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  /** 光斑：大软圆（两色两批，低透明度漂移）。o: {n, color, d} */
+  bokeh(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const n = o.n ?? 16;
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.save();
+      ctx.fillStyle = alpha(pass ? (o.color ?? pc.accent) : pc.ink, (pass ? 0.05 : 0.035) * (0.4 + 0.8 * d));
+      ctx.beginPath();
+      for (let i = pass; i < n; i += 2) {
+        const sd = i * 9.13 + 0.7;
+        const x = hash1(sd) * W + Math.sin(t * 0.2 + i) * 46;
+        const y = hash1(sd + 2) * H + Math.cos(t * 0.17 + i * 1.3) * 34;
+        const r = 34 + hash1(sd + 4) * 110;
+        ctx.moveTo(x + r, y);
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.restore();
+    }
+  },
+
+  // ── 几何类：tunnel · chevrons · spiral · arcs · crosses · eq · dotfloor ──
+  /** 隧道：同心矩形向观者放大（透视感）。o: {x,y,n} */
+  tunnel(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const n = o.n ?? 14, cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    ctx.save();
+    ctx.lineWidth = 2;
+    for (let i = 0; i < n; i++) {
+      const ph = ((i / n) + t * 0.12) % 1;
+      const s = 0.06 + ph * 1.25;
+      const w = W * 1.5 * s, h = H * 1.5 * s;
+      ctx.strokeStyle = alpha(i % 3 ? pc.ink : pc.accent, (1 - ph) * 0.2 * (0.4 + 0.6 * d));
+      ctx.strokeRect(cx - w / 2, cy - h / 2, w, h);
+    }
+    ctx.restore();
+  },
+
+  /** V 形箭流：chevrons 沿横向流动。o: {y, n, sz, gap, speed, dir, color} */
+  chevrons(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const gap = o.gap ?? 260, sz = o.sz ?? 44, y = (o.y ?? 0.5) * H;
+    const dir = o.dir ?? 1;
+    const off = ((t * (o.speed ?? 150)) % gap + gap) % gap;
+    const nn = o.n ?? Math.ceil(W / gap) + 2;
+    ctx.save();
+    ctx.strokeStyle = alpha(o.color ?? pc.accent, 0.22 + 0.32 * d);
+    ctx.lineWidth = 6;
+    ctx.lineJoin = 'miter';
+    for (let i = -1; i <= nn; i++) {
+      const x = i * gap + (dir > 0 ? off : gap - off) + (o.x ?? 0) * W - gap;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(dir, 1);
+      ctx.beginPath();
+      ctx.moveTo(-sz / 2, -sz / 2);
+      ctx.lineTo(sz / 2, 0);
+      ctx.lineTo(-sz / 2, sz / 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  },
+
+  /** 螺旋线：n 臂阿基米德螺旋（旋转 + 呼吸）。o: {x, y, arms, turns, r} */
+  spiral(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const arms = o.arms ?? 2, turns = o.turns ?? 3.2, R = (o.r ?? 380) * (0.7 + 0.3 * d);
+    ctx.save();
+    ctx.strokeStyle = alpha(o.color ?? pc.ink, 0.16 + 0.22 * d);
+    ctx.lineWidth = 2;
+    for (let a = 0; a < arms; a++) {
+      ctx.beginPath();
+      const rot = t * 0.3 + (a * Math.PI * 2) / arms;
+      for (let i = 0; i <= 200; i++) {
+        const u = i / 200;
+        const ang = rot + u * turns * Math.PI * 2;
+        const rr = u * R * (0.85 + 0.15 * Math.sin(t * 0.7));
+        const x = cx + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr * 0.62;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
+  /** 弧段环：n 圈椭圆弧段（旋转）。o: {x, y, n, r} */
+  arcs(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const n = o.n ?? 5, R = (o.r ?? 420) * (0.7 + 0.3 * d);
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const r = R * (0.22 + 0.78 * (i / Math.max(1, n - 1)));
+      const st = t * (0.4 + (i % 2 ? 0.35 : -0.3)) + i * 0.7;
+      ctx.strokeStyle = alpha(i % 2 ? pc.accent : pc.ink, 0.16 + 0.2 * d);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r, r * 0.7, 0, st, st + 1.7);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r, r * 0.7, 0, st + Math.PI, st + Math.PI + 1.0);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
+  /** 十字阵：网格十字，波状呼吸大小。o: {cols, rows, color} */
+  crosses(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cols = o.cols ?? 14, rows = o.rows ?? 8;
+    const x0 = W * 0.1, y0 = H * 0.14, dx = (W * 0.8) / (cols - 1), dy = (H * 0.72) / (rows - 1);
+    ctx.save();
+    ctx.strokeStyle = alpha(o.color ?? pc.ink, 0.16 + 0.2 * d);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const x = x0 + i * dx, y = y0 + j * dy;
+        const sz = 3 + 9 * (0.5 + 0.5 * Math.sin(t * 1.3 - i * 0.5 - j * 0.4));
+        ctx.moveTo(x - sz, y); ctx.lineTo(x + sz, y);
+        ctx.moveTo(x, y - sz); ctx.lineTo(x, y + sz);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  /** 均衡器：n 根上下双排竖条（中部基线）。o: {n, x, base, bw, gap, color} */
+  eq(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const n = o.n ?? 40, bw = o.bw ?? 18, gap = o.gap ?? 10;
+    const x0 = (o.x ?? 0.1) * W, base = (o.base ?? 0.66) * H;
+    ctx.save();
+    ctx.fillStyle = alpha(o.color ?? pc.ink, 0.14 + 0.2 * d);
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const h1 = (30 + 190 * Math.abs(Math.sin(t * (1.4 + hash1(i * 2.3) * 1.3) + i * 0.42))) * (0.4 + 0.6 * d);
+      const h2 = h1 * 0.42 * Math.abs(Math.sin(t * 0.9 + i * 0.7));
+      const x = x0 + i * (bw + gap);
+      ctx.rect(x, base - h1, bw, h1);
+      ctx.rect(x, base + 6, bw, h2);
+    }
+    ctx.fill();
+    ctx.restore();
+  },
+
+  /** 透视点阵地板：横向透视，点浪向前流。o: {cols, rows, horizon, color} */
+  dotfloor(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cols = o.cols ?? 18, rows = o.rows ?? 10;
+    const hz = (o.horizon ?? 0.52) * H;
+    ctx.save();
+    ctx.fillStyle = alpha(o.color ?? pc.accent, 0.18 + 0.22 * d);
+    ctx.beginPath();
+    for (let j = 0; j < rows; j++) {
+      const z = ((j + ((t * 0.42) % 1)) / rows);
+      const y = hz + (H - hz) * Math.pow(z, 1.8);
+      const spread = 0.25 + 0.9 * Math.pow(z, 1.5);
+      for (let i = 0; i < cols; i++) {
+        const u = (i / (cols - 1) - 0.5) * W * spread + W / 2;
+        const s = (1.5 + 5.5 * z) * (0.45 + 0.55 * d);
+        ctx.rect(u - s / 2, y - s / 2, s, s);
+      }
+    }
+    ctx.fill();
+    ctx.restore();
+  },
+
+  // ── 光类：flare · spot · stripes ───────────────────────────────
+  /** 镜头光斑：横向 anamorphic 细条 + 中心光晕。o: {x, y, a, color} */
+  flare(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const amp = (o.a ?? 0.6) * (0.5 + 0.5 * d);
+    const g = ctx.createLinearGradient(cx - 560, cy, cx + 560, cy);
+    g.addColorStop(0, alpha(o.color ?? pc.accent, 0));
+    g.addColorStop(0.5, alpha(o.color ?? pc.accent, 0.45 * amp));
+    g.addColorStop(1, alpha(o.color ?? pc.accent, 0));
+    ctx.save();
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - 560, cy - 3, 1120, 6);
+    ctx.restore();
+    bg.glow(ctx, cx, cy, 170 + 26 * Math.sin(t * 1.3), pc.ink, 0.22 * amp);
+  },
+
+  /** 顶光锥：从顶部落下的光锥 + 地面椭圆。o: {x, tx, ty, w} */
+  spot(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W + Math.sin(t * 0.5) * 70;
+    const tx = (o.tx ?? 0.5) * W, ty = (o.ty ?? 0.82) * H;
+    const wTop = 90, wBot = o.w ?? 420;
+    const g = ctx.createLinearGradient(0, 0, 0, ty);
+    g.addColorStop(0, alpha(pc.accent, 0.16 * (0.5 + 0.8 * d)));
+    g.addColorStop(1, alpha(pc.accent, 0.02));
+    ctx.save();
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(cx - wTop, 0);
+    ctx.lineTo(cx + wTop, 0);
+    ctx.lineTo(tx + wBot, ty);
+    ctx.lineTo(tx - wBot, ty);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = alpha(pc.accent, 0.1 * (0.5 + d));
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, wBot, wBot * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  },
+
+  /** 斜光条（百叶/帘栅）：移动的平行斜条。o: {gap, w, ang, speed, color} */
+  stripes(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const gap = o.gap ?? 90, w = o.w ?? 22, ang = o.ang ?? -0.6;
+    const span = Math.hypot(W, H) + gap * 2;
+    const off = ((t * (o.speed ?? 40)) % gap + gap) % gap;
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(ang);
+    ctx.fillStyle = alpha(o.color ?? pc.ink, 0.045 + 0.07 * d);
+    ctx.beginPath();
+    for (let x = -span / 2 - gap + off; x < span / 2; x += gap) ctx.rect(x, -span / 2, w, span);
+    ctx.fill();
+    ctx.restore();
+  },
+
+  // ── 事件类：slash（一划）────────────────────────────────────────
+  /** 快速斜划：带拖尾的一道斜线扫过（at .. at+dur）。o: {at, dur, x0,y0,x1,y1, tail, color} */
+  slash(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette;
+    const at = o.at ?? 0, dur = o.dur ?? 0.32;
+    const p = prog(t, at, at + dur);
+    if (p <= 0 || p >= 1) return;
+    const x0 = (o.x0 ?? 0.15) * W, y0 = (o.y0 ?? 0.2) * H;
+    const x1 = (o.x1 ?? 0.85) * W, y1 = (o.y1 ?? 0.8) * H;
+    const u = easeOutCubic(p);
+    const cxp = lerp(x0, x1, u), cyp = lerp(y0, y1, u);
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1;
+    const nx = dx / L, ny = dy / L, tail = o.tail ?? 280;
+    const g = ctx.createLinearGradient(cxp - nx * tail, cyp - ny * tail, cxp, cyp);
+    g.addColorStop(0, alpha(o.color ?? pc.accent, 0));
+    g.addColorStop(1, alpha(o.color ?? pc.accent, 0.9 * (1 - 0.4 * p)));
+    ctx.save();
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cxp - nx * tail, cyp - ny * tail);
+    ctx.lineTo(cxp, cyp);
+    ctx.stroke();
+    ctx.restore();
+  },
 };
 
 /** 小 skill 包入口：pack('sea', ctx, t, {W,H,cfg}, {d, gx}) → 可选 fx token。 */
@@ -711,4 +1012,51 @@ export function textFlow(ctx, str, x, y, t, tIn, tOut, o = {}) {
   ctx.globalAlpha = prev;
   return a;
 }
-Object.assign(K, { textFlow });
+
+/** 大字砸落：从 1.28× 缩到 1×（easeOutCubic），带快速淡入；t < t0 不画。文字稳定（键不漂）。 */
+export function textSlam(ctx, str, x, y, t, t0, o = {}) {
+  if (t < t0) return 0;
+  const dur = o.dur ?? 0.3;
+  const p = clamp((t - t0) / dur);
+  const e = easeOutCubic(p);
+  const s = lerp(1.28, 1, e);
+  const prev = ctx.globalAlpha;
+  ctx.globalAlpha = prev * Math.min(1, p * 2.2 + 0.15) * (o.a ?? 1);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.translate(-x, -y);
+  text(ctx, str, x, y, {
+    fonts: o.fonts, size: o.size ?? 96, weight: o.weight ?? 700,
+    color: o.color ?? '#f4f1ea', align: o.align ?? 'left',
+  });
+  ctx.restore();
+  ctx.globalAlpha = prev;
+  return p;
+}
+
+/** 擦字：clip 从左 / 右 / 上推进显示整句（文字稳定；clip 不改 record）。dir: ltr | rtl | ttb */
+export function textWipe(ctx, str, x, y, t, tIn, dur = 0.45, o = {}) {
+  if (t < tIn) return 0;
+  const p = clamp((t - tIn) / dur);
+  const size = o.size ?? 56;
+  const weight = o.weight ?? 600;
+  const align = o.align ?? 'left';
+  ctx.save();
+  ctx.font = fontOf(o.fonts, weight, size);
+  const tw = ctx.measureText(str).width;
+  let x0 = x;
+  if (align === 'center') x0 = x - tw / 2;
+  else if (align === 'right') x0 = x - tw;
+  const top = y - size * 1.15, hh = size * 1.7;
+  const dir = o.dir ?? 'ltr';
+  ctx.beginPath();
+  if (dir === 'rtl') ctx.rect(x0 + tw * (1 - p), top, tw * p, hh);
+  else if (dir === 'ttb') ctx.rect(x0, top, tw, hh * p);
+  else ctx.rect(x0, top, tw * p, hh);
+  ctx.clip();
+  text(ctx, str, x, y, { fonts: o.fonts, size, weight, color: o.color ?? '#f4f1ea', align });
+  ctx.restore();
+  return p;
+}
+Object.assign(K, { textFlow, textSlam, textWipe });

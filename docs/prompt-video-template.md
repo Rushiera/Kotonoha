@@ -61,19 +61,20 @@
 K.shot({ id, start, end,          // 片内秒；start<end
          fadeIn, fadeOut,          // 秒（crossfade 用相邻镜重叠）
          fadeEase,                 // 'linear' | 'out' | 'smooth'
-         wipeIn, wipeOut,          // { dur, dir: 'ltr'|'rtl'|'ttb'|'btt' }
+         wipeIn, wipeOut,          // { dur, dir: 'ltr'|'rtl'|'ttb'|'btt'|'diag'|'iris' }
          draw(ctx, t) })           // t 是本地时间；返回可选 fx token
 K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换算）
 ```
 
 **post fx token**（`draw` 返回值，帧末施加）：
-`{ flash: 0..1, flashColor, glow: 0..1, chroma: 0..1, glitch: 0..1, dim: 0..1 }`
+`{ flash: 0..1, flashColor, glow: 0..1, chroma: 0..1, glitch: 0..1, dim: 0..1, mosaic: 0..1, invert: 0..1 }`
 只放**事件**上（命中 / 转折 / 爆点），别常亮。flash 用 `t>=t0 ? k*(1-prog(t,t0,t0+0.5)) : 0` 造衰减。
 
 ### 3.2 时间 / 缓动 / 随机
 
 `K.clamp(x,a,b)` · `K.lerp(a,b,k)` · `K.prog(t,a,b)`（→0..1）· `K.easeOutCubic(k)` · `K.easeInOutCubic(k)` ·
-`K.env(t,tIn,tOut,dIn,dOut)`（淡入淡出包络）· `K.pulse(t,hz,lo,hi)`（呼吸）· `K.hash1(n)`（**唯一随机源**）
+`K.env(t,tIn,tOut,dIn,dOut)`（淡入淡出包络）· `K.pulse(t,hz,lo,hi)`（呼吸）· `K.hash1(n)`（**唯一随机源**）·
+`K.curve(t, keys)`（密度曲线：`[[t, d], …]` 线性插值 → 0..1）
 
 ### 3.3 背景 `K.bg`
 
@@ -96,6 +97,9 @@ K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换
 | `textFade(ctx,str,x,y,t,tIn,tOut,{fonts,size,weight,color,dIn,dOut,align})` | 带包络单行（始终画 → record 稳定） |
 | `kinetic(ctx,str,x,y,k,{fonts,size,weight,color,stagger,dur,rise,align})` | **逐字**上浮淡入（巨标题用；k = t - t0） |
 | `block(ctx,str,cx,cy,{fonts,size,weight,color,maxWidth,lineHeight})` | 多行居中块（防孤字） |
+| `textFlow(ctx,str,x,y,t,tIn,tOut,{fonts,size,weight,color,align,inDir,outDir,dist,dIn,dOut})` | 台词滑入 + 淡入 / 滑出 + 淡出（带位移；换句不整屏淡） |
+| `textSlam(ctx,str,x,y,t,t0,{fonts,size,weight,color,align,dur})` | 大字砸落（1.28×→1× 缓出 + 淡入；t<t0 不画；快切 / 重音用） |
+| `textWipe(ctx,str,x,y,t,tIn,dur,{fonts,size,weight,color,align,dir})` | 擦字（clip 推进：ltr / rtl / ttb；clip 不进 record） |
 
 字体：`cfg.fonts`（现 `"Segoe UI", system-ui, sans-serif`）· 颜色：`cfg.palette` 三色（ground / ink / accent）+ `K.alpha(hex, a)`。
 
@@ -118,6 +122,22 @@ K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换
 - 每个 `textFade` 在镜头内**始终调用**（别用 if 跳过），否则 record 集换帧会漂。
 - 色只用 `cfg.palette` 三色 + alpha 派生；状态色（红等）按叙事定义，不乱用。
 
+### 3.8 小 skill 包 `K.pack`（一行叠一整组层；详表与 opts → §5.1）
+
+`K.pack(name, ctx, t, { W, H, cfg }, { d, … })` — 返回可选 fx token。**九类 37 个**：
+
+- 环境 4：`sea` · `stars` · `grid` · `dust`
+- 线 4：`wave` · `pulse` · `crack` · `ladder`
+- 形 4：`hex` · `columns` · `shards` · `frame`
+- 光轨 6：`orbit` · `rays` · `ripple` · `scanbar` · `rain` · `veil`
+- 光 / 事件 5：`beam` · `burst` · `blade` · `sweep` · `rings`
+- 粒子 3：`swarm` · `sparks` · `bokeh`
+- 几何 7：`tunnel` · `chevrons` · `spiral` · `arcs` · `crosses` · `eq` · `dotfloor`
+- 光 2：`flare` · `spot`
+- 纹理 1：`stripes` · 事件 1：`slash`
+
+纪律：一个 pack 内部不按 `d` 条件性增减 record（`t=1 vs t=3` 键稳）；`burst` 的 flash 不要 spread 进返回值（阶跃 → check jump）；换段换词汇（一段一个主导类别）；快切（<1 s/镜）要留常驻 amb 保持「still 不触发」。参数以 `src/engine/kit.js` 为准。
+
 ## 4. 工作流（六步，按顺序）
 
 1. **读**：§0 六件 → 说出「现在是什么版本、todo 有哪些」。
@@ -125,7 +145,7 @@ K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换
    - 叙事要有 **幕 / 转折 / 落点**；不是把资料分段念。
    - 一句主线形如「从液态到结晶」——给视觉定变质方向。
 3. **分段**：`data/segments.json` + `config.timeline.duration` = 末段 end。
-4. **分镜**：每段一张镜表（id / start–end / 文字 / 画面层 / 动效 / 转场）。**每镜 ≤4.2 s**。
+4. **分镜**：每段一张镜表（id / start–end / 文字 / 画面层 / 动效 / 转场）。**每镜以 2.5–4.5 s 为主；快切 0.9–1.9 s（4–5 连拍）与长收 8–11 s 混排——不许全片一条直线**。
 5. **写码**：`src/scenes/<film>/index.js` 装配 + `actN.js`（`K.shot` + kit）。
 6. **验**：`node tools/check.mjs` → `node tools/pick-selftest.mjs` → sheet 目视 → 起 preview → 给她看 → **她点头才 export**。
 
@@ -133,10 +153,10 @@ K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换
 
 | # | 判据 | 数值 |
 |:--:|:--|:--|
-| 1 | **镜头密度** | ≤4.2 s/镜（参考件 2.49 s）；一段 50 s ≥10 镜 |
+| 1 | **镜头密度与变速** | 平均 ≈4.5 s/镜（参考件 2.49 s）；一段 ≥10 镜；快切（0.9–1.9 s 连拍）与长收（8–11 s）都要有（v3：最短 1.05 · 最长 11.0） |
 | 2 | **三层** | 每镜 bg + main + fg（+ hud）；底纹不能只是背景色 |
 | 3 | **动效语法** | 每镜至少 1 个非透明度的运动：缓动位移 / 逐字 stagger / 粒子汇聚 / 吸附 / 扫光 / 光刃 / 扩散环 |
-| 4 | **事件 fx** | 每段 2–4 个 fx token（flash / glow / chroma / glitch）落在爆点或转折上 |
+| 4 | **事件 fx** | 每段 2–4 个 fx token（flash / glow / chroma / glitch / mosaic / invert）落在爆点或转折上 |
 | 5 | **转场** | fade（重叠 crossfade）/ wipe（四向）/ flash token；同一种不连用 |
 | 6 | **文字功能** | 每块文字完成一个叙事动作（起 / 承 / 转 / 落）；不为凑数 |
 | 7 | **收束句** | 每段最后一句是「小落点」＋ 引向下一段 |
@@ -207,7 +227,7 @@ node tools/server.mjs                     # → http://127.0.0.1:5173/preview.ht
 `K.pack(name, ctx, t, { W, H, cfg }, opts)` — 调一行就叠一整组画面层，返回可选 fx token。
 `opts.d` = 密度 0..1（不传 = 1）；`opts.x / gx / y` = 锚位（0..1 比例，默认 0.5）。
 
-**五类 23 个**（2026-12-17 扩：线 / 形 / 光轨 14 个新类别 —— 换段换词汇，别五段一个样）：
+**五类 23 个**（2026-12-17 扩：线 / 形 / 光轨 14 个新类别 —— 换段换词汇，别五段一个样；**v3 再 +14 → 37 个九类，分类见 §3.8**）：
 
 | 类 | pack | 一整套什么 | 常用 opts |
 |:--|:--|:--|:--|

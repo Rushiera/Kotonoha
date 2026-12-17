@@ -84,7 +84,13 @@ export function createFilm({ canvas, cfg, assets = null, captions = null }) {
           ctx.globalAlpha = a;
           if (wipe) {
             const cw = canvas.width, ch = canvas.height, p = wipe.p;
-            if (wipe.dir === 'rtl') ctx.rect(cw * (1 - p), 0, cw * p, ch);
+            ctx.beginPath();
+            if (wipe.dir === 'iris') ctx.arc(cw / 2, ch / 2, Math.hypot(cw, ch) / 2 * p, 0, Math.PI * 2);
+            else if (wipe.dir === 'diag') {
+              const xTop = cw * p * 1.2, xBot = cw * p * 1.2 - ch * 0.5;
+              ctx.moveTo(0, 0); ctx.lineTo(xTop, 0); ctx.lineTo(xBot, ch); ctx.lineTo(0, ch); ctx.closePath();
+            }
+            else if (wipe.dir === 'rtl') ctx.rect(cw * (1 - p), 0, cw * p, ch);
             else if (wipe.dir === 'ttb') ctx.rect(0, 0, cw, ch * p);
             else if (wipe.dir === 'btt') ctx.rect(0, ch * (1 - p), cw, ch * p);
             else ctx.rect(0, 0, cw * p, ch);   // ltr

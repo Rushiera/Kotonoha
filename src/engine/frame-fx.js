@@ -11,10 +11,17 @@ function getScratch(w, h) {
   return scratch;
 }
 
+let mosaicScratch = null;
+function getMosaicScratch(w, h) {
+  if (!mosaicScratch) mosaicScratch = document.createElement('canvas');
+  if (mosaicScratch.width !== w || mosaicScratch.height !== h) { mosaicScratch.width = w; mosaicScratch.height = h; }
+  return mosaicScratch;
+}
+
 /** 合并：数值取最大；flashColor 取最后给的。 */
 export function mergeFx(dst, src) {
   if (!src || typeof src !== 'object') return dst;
-  for (const k of ['flash', 'glow', 'chroma', 'glitch', 'dim']) {
+  for (const k of ['flash', 'glow', 'chroma', 'glitch', 'dim', 'mosaic', 'invert']) {
     const v = +src[k];
     if (Number.isFinite(v) && v > (dst[k] || 0)) dst[k] = v;
   }
@@ -29,7 +36,7 @@ export function mergeFx(dst, src) {
  */
 export function applyFrameFx(canvas, fx, { W, H, t = 0 } = {}) {
   if (!fx) return;
-  const active = (fx.flash || 0) + (fx.glow || 0) + (fx.chroma || 0) + (fx.glitch || 0) + (fx.dim || 0);
+  const active = (fx.flash || 0) + (fx.glow || 0) + (fx.chroma || 0) + (fx.glitch || 0) + (fx.dim || 0) + (fx.mosaic || 0) + (fx.invert || 0);
   if (!(active > 0)) return;
 
   const ctx = canvas.getContext('2d');
@@ -63,6 +70,23 @@ export function applyFrameFx(canvas, fx, { W, H, t = 0 } = {}) {
     ctx.restore();
   }
 
+  // 1.5) mosaic：马赛克（快照降采样 → 最近邻放大）
+  if (fx.mosaic > 0) {
+    const sc = snapshot();
+    const k = Math.max(2, Math.round((2 + 26 * Math.min(1, fx.mosaic)) * (w / (W || w))));
+    const mw = Math.max(1, Math.round(w / k)), mh = Math.max(1, Math.round(h / k));
+    const mc = getMosaicScratch(mw, mh);
+    const mctx = mc.getContext('2d');
+    mctx.setTransform(1, 0, 0, 1, 0, 0);
+    mctx.clearRect(0, 0, mw, mh);
+    mctx.drawImage(sc, 0, 0, w, h, 0, 0, mw, mh);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(mc, 0, 0, mw, mh, 0, 0, w, h);
+    ctx.restore();
+  }
+
   // 2) chroma：左右错位的重影（'lighter' 近似色散）
   if (fx.chroma > 0) {
     const sc = snapshot();
@@ -93,6 +117,17 @@ export function applyFrameFx(canvas, fx, { W, H, t = 0 } = {}) {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = `rgba(0,0,0,${Math.min(0.9, fx.dim)})`;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
+  // 4.5) invert：整帧反相（difference 合成）
+  if (fx.invert > 0) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'difference';
+    ctx.globalAlpha = Math.min(1, fx.invert);
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
   }
