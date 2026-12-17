@@ -26,19 +26,21 @@ const W = cfg.canvas.width, H = cfg.canvas.height, FPS = cfg.canvas.fps || 30;
 const AW = 320, AH = 180, FB = AW * AH * 3, SC = W / AW; // 6
 const SSTEP = 30; // 采样：每 30 帧 = 1 s
 
-// ────────────────────────── 1) 解码 + mask ──────────────────────────
+// ────────────────────────── 1) 解码 + accent 加权 mask ──────────────────────────
+// 只排除 accent 类文字带：ink / err 文字进不了 accent 色类 mask（遮了反而切掉与文字同高的 rays）。
 function boxesAt(t) {
   const out = [];
   for (const tr of an.textTracks) {
-    if (tr.tStart <= t + 0.02 && tr.tEnd >= t - 0.02) {
+    if (tr.cls === 'accent' && tr.tStart <= t + 0.02 && tr.tEnd >= t - 0.02) {
       const u = tr.ubox;
       out.push([u[0] / SC - 8, u[1] / SC - 8, u[2] / SC + 8, u[3] / SC + 8]);
     }
   }
   return out;
 }
-function buildMask(buf, boxes) {
-  const m = new Uint8Array(AW * AH);
+// accent 加权（rg−10）而非二值：让叠在 spot 渐变上的 rays 仍出峰（二值会把整片 accent 摊平）
+function buildW(buf, boxes) {
+  const m = new Uint16Array(AW * AH);
   for (let y = 0; y < AH; y++) {
     for (let x = 0; x < AW; x++) {
       let skip = false;
@@ -47,13 +49,18 @@ function buildMask(buf, boxes) {
       const i = (y * AW + x) * 3;
       const r = buf[i], g = buf[i + 1], b2 = buf[i + 2];
       const rg = r - g, gb = g - b2;
-      if (rg > 10 && gb > 0 && gb < rg * 0.55 && gb > rg * 0.05) m[y * AW + x] = 1;
+      if (rg > 10 && gb > 0 && gb < rg * 0.55 && gb > rg * 0.05) m[y * AW + x] = rg - 10;
     }
   }
   return m;
 }
+function binOf(w) {
+  const b = new Uint8Array(AW * AH);
+  for (let i = 0; i < w.length; i++) b[i] = w[i] > 0 ? 1 : 0;
+  return b;
+}
 
-const times = [], masks = [];
+const times = [], wmasks = [];
 {
   const ffmpeg = path.join(root, 'node_modules/ffmpeg-static/ffmpeg.exe');
   const args = ['-hide_banner', '-loglevel', 'error', '-i', SRC, '-an', '-vf', `scale=${AW}:${AH}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'];
@@ -69,8 +76,8 @@ const times = [], masks = [];
       while (pending.length - off >= FB) {
         if (fIdx % SSTEP === 0) {
           const t = fIdx / FPS;
-          const m = buildMask(pending.subarray(off, off + FB), boxesAt(t));
-          times.push(t); masks.push(m);
+          const m = buildW(pending.subarray(off, off + FB), boxesAt(t));
+          times.push(t); wmasks.push(m);
         }
         fIdx++; off += FB;
       }
@@ -83,10 +90,10 @@ const times = [], masks = [];
 
 // ────────────────────────── 2) rays 检测 ──────────────────────────
 const M = 180, NC = [8, 10, 12, 14, 16, 18, 20, 22, 24];
-const RMIN = 22, RMAX = 58;
-function ptsOf(mask) {
+const RMIN = 22, RMAX = 58, HPWIN = 12, TIE = 0.03;
+function ptsOfW(w) {
   const a = [];
-  for (let y = 0; y < AH; y++) for (let x = 0; x < AW; x++) if (mask[y * AW + x]) a.push(x, y);
+  for (let y = 0; y < AH; y++) for (let x = 0; x < AW; x++) if (w[y * AW + x]) a.push(x, y, w[y * AW + x]);
   return a;
 }
 function rotcorr(h, shift) {
@@ -99,31 +106,44 @@ function rotcorr(h, shift) {
   return den ? num / den : 0;
 }
 function histAt(pts, cx, cy) {
-  const bins = new Float32Array(M); let tot = 0;
+  const bins = new Float32Array(M); let tot = 0, npix = 0;
   const a2 = RMIN * RMIN, b2 = RMAX * RMAX;
-  for (let i = 0; i < pts.length; i += 2) {
+  for (let i = 0; i < pts.length; i += 3) {
     const dx = pts[i] - cx, dy = pts[i + 1] - cy, r2 = dx * dx + dy * dy;
     if (r2 < a2 || r2 > b2) continue;
     let a = Math.atan2(dy, dx); if (a < 0) a += Math.PI * 2;
-    bins[(a / (Math.PI * 2) * M) | 0]++; tot++;
+    bins[(a / (Math.PI * 2) * M) | 0] += pts[i + 2]; tot += pts[i + 2]; npix++;
   }
-  return { bins, tot };
+  return { bins, tot, npix };
+}
+// 角向高通：减去 ±HPWIN 的滑动均值（背景渐变 / 大块光斑压平）
+function highpass(bins) {
+  const h = new Float32Array(M);
+  for (let i = 0; i < M; i++) {
+    let s = 0;
+    for (let k = -HPWIN; k <= HPWIN; k++) s += bins[(i + k + M) % M];
+    h[i] = Math.max(0, bins[i] - s / (2 * HPWIN + 1));
+  }
+  return h;
 }
 function evalC(pts, cx, cy) {
-  const { bins, tot } = histAt(pts, cx, cy);
-  if (tot < 120) return null;
+  const { bins, tot, npix } = histAt(pts, cx, cy);
+  if (npix < 120) return null;
+  const hp = highpass(bins);
   const h = new Float32Array(M);
-  for (let i = 0; i < M; i++) h[i] = bins[(i + M - 1) % M] * 0.25 + bins[i] * 0.5 + bins[(i + 1) % M] * 0.25;
+  for (let i = 0; i < M; i++) h[i] = hp[(i + M - 1) % M] * 0.25 + hp[i] * 0.5 + hp[(i + 1) % M] * 0.25;
   const cc = NC.map((n) => rotcorr(h, M / n));
   let bi = 0;
   for (let i = 1; i < NC.length; i++) if (cc[i] > cc[bi]) bi = i;
+  const refC = cc[bi]; // 谐波 tie-break：n 重对称在约数 n/2 也相关 → 取 refC−TIE 内最大的 n
+  for (let i = 0; i < NC.length; i++) if (cc[i] >= refC - TIE && NC[i] > NC[bi]) bi = i;
   const mean = cc.reduce((s, v) => s + v, 0) / cc.length;
   const bs = cc[bi] * Math.max(0, cc[bi] - mean);
-  return { score: bs, n: NC[bi], corr: cc[bi], tot, bins, h, cc };
+  return { score: bs, n: NC[bi], corr: cc[bi], tot, h, cc };
 }
-function detectRays(mask) {
-  const pts = ptsOf(mask);
-  if (pts.length < 150) return null;
+function detectRays(w) {
+  const pts = ptsOfW(w);
+  if (pts.length < 450) return null;
   const cand = [];
   for (let cy = 16; cy < AH; cy += 8) for (let cx = 12; cx < AW; cx += 8) {
     const r = evalC(pts, cx, cy); if (r) cand.push({ ...r, cx, cy });
@@ -154,7 +174,7 @@ function detectRays(mask) {
   for (let i = 0; i < best.n; i++) {
     const ang = phi + i * per;
     let c = 0;
-    for (let k = 0; k < pts.length; k += 2) {
+    for (let k = 0; k < pts.length; k += 3) {
       const dx = pts[k] - best.cx, dy = pts[k + 1] - best.cy, r2 = dx * dx + dy * dy;
       if (r2 < RMIN * RMIN || r2 > RMAX * RMAX) continue;
       let a = Math.atan2(dy, dx) - ang;
@@ -169,7 +189,7 @@ function detectRays(mask) {
 const dets = [];
 for (let i = 0; i < times.length; i++) {
   const t = times[i];
-  const d = detectRays(masks[i]);
+  const d = detectRays(wmasks[i]);
   if (d) dets.push({ t, ...d });
 }
 {
@@ -239,8 +259,10 @@ const truthRays = [];
 console.log('[truth] rays shots', truthRays.length, truthRays.map((r) => `${r.shot}:n=${r.n}@(${r.x},${r.y})`).join(' | '));
 
 // ────────────────────────── 4) 对拍 ──────────────────────────
+// 阈值（v2.18 加权+高通后重标）：score ≥ 0.2 · corr ≥ 0.85（0.80–0.85 区间全是 n=12 的 hex 角向假阳）
 const TH_SCORE = +(arg('th', '0.2'));
-const okDets = dets.filter((d) => d.score >= TH_SCORE && d.corr >= 0.8);
+const TH_CORR = +(arg('corr', '0.85'));
+const okDets = dets.filter((d) => d.score >= TH_SCORE && d.corr >= TH_CORR);
 const evalRows = [];
 for (const tr of truthRays) {
   const tc = { x: tr.x * W, y: tr.y * H };
@@ -251,13 +273,64 @@ for (const tr of truthRays) {
   const hit = scored.find((s) => s.d.n === tr.n && s.err <= 60) || null;
   evalRows.push({ shot: tr.shot, start: tr.start, end: tr.end, truthN: tr.n, truthC: [Math.round(tc.x), Math.round(tc.y)],
     det: best ? { t: best.d.t, n: best.d.n, cx: Math.round(best.d.cx * SC), cy: Math.round(best.d.cy * SC), err: Math.round(best.err), score: best.d.score } : null,
-    hit: !!hit, hitT: hit ? hit.d.t : null, hitErr: hit ? Math.round(hit.err) : null });
+    hit: !!hit, hitT: hit ? hit.d.t : null, hitErr: hit ? Math.round(hit.err) : null,
+    hitDet: hit ? { t: hit.d.t, cx: hit.d.cx, cy: hit.d.cy, n: hit.d.n, phi: hit.d.phi, score: hit.d.score, corr: hit.d.corr } : null });
 }
 const hitRows = evalRows.filter((r) => r.hit);
 const fp = okDets.filter((d) => !truthRays.some((tr) => d.t >= tr.start && d.t <= tr.end && d.n === tr.n));
 console.log('[eval] rays shots hit', hitRows.length, '/', truthRays.length);
 for (const r of evalRows) console.log(`  ${r.shot} truth n=${r.truthN} ${r.det ? `det n=${r.det.n} t=${r.det.t} err=${r.det.err}px score=${r.det.score}` : 'no det'} ${r.hit ? 'HIT' : 'MISS'}`);
 console.log('[eval] fp (score ok, 不在 rays shot)', fp.length, fp.slice(0, 20).map((d) => `${d.t}:n${d.n}:s${d.score}`).join(' '));
+
+// ── φ / len 对拍（对每个命中镜）──
+// φ 真值：rays pack `ang = i/n·2π + t·0.12`（t = 段内局部秒）→ φ = (local·0.12) mod 2π/n
+// len 真值：len·(0.45 + 0.55·d)（d 取该时刻 truthRows 的 o.d）；观测 = spoke/valley 径向对比度首次跌破 0.5 的半径
+function measureLen(w, cx, cy, n, phiDeg) {
+  const phi = phiDeg * Math.PI / 180, per = 2 * Math.PI / n;
+  const at = (x, y) => (x < 0 || y < 0 || x >= AW || y >= AH) ? 0 : w[(y | 0) * AW + (x | 0)];
+  const ringMean = (rr, ang) => {
+    let s = 0;
+    for (const da of [-0.2, -0.1, 0, 0.1, 0.2]) {
+      const a = ang + da * per;
+      s += at(Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr));
+    }
+    return s / 5;
+  };
+  const prof = [];
+  for (let rr = 12; rr <= 110; rr++) {
+    let ms = 0, mv = 0;
+    for (let k = 0; k < n; k++) { ms += ringMean(rr, phi + k * per); mv += ringMean(rr, phi + (k + 0.5) * per); }
+    ms /= n; mv /= n;
+    prof.push((ms - mv) / (ms + mv + 1e-6));
+  }
+  let lenObs = null;
+  for (let i = 28 - 12; i < prof.length - 1; i++) if (prof[i] < 0.5 && prof[i + 1] < 0.5) { lenObs = i + 12; break; }
+  return lenObs;
+}
+for (const r of evalRows) {
+  if (!r.hitDet) continue;
+  const hd = r.hitDet;
+  const seg = segs.find((s) => hd.t >= s.start && hd.t < s.end);
+  const local = hd.t - (seg ? seg.start : 0);
+  const per = 360 / r.truthN;
+  const truthPhi = ((local * 0.12 * 180 / Math.PI) % per + per) % per;
+  let phiErr = ((hd.phi - truthPhi) % per + per) % per;
+  if (phiErr > per / 2) phiErr -= per;
+  r.phiTruth = +truthPhi.toFixed(1); r.phiDet = hd.phi; r.phiErr = +phiErr.toFixed(1); r.phiErrSpoke = +(phiErr / per).toFixed(2);
+  const trow = truthRows.find((x) => x.shot === r.shot && Math.abs(x.t - hd.t) < 0.05);
+  if (trow) r.lenTruth = Math.round(trow.len * (0.45 + 0.55 * trow.d));
+  const si = times.indexOf(hd.t);
+  const lo = si >= 0 ? measureLen(wmasks[si], hd.cx, hd.cy, r.truthN, hd.phi) : null;
+  r.lenObs = lo ? Math.round(lo * SC) : null;
+  if (r.lenTruth && r.lenObs) r.lenErrPct = +(100 * (r.lenObs - r.lenTruth) / r.lenTruth).toFixed(1);
+}
+const phiVals = evalRows.filter((r) => r.phiErr !== undefined).map((r) => Math.abs(r.phiErr));
+const lenVals = evalRows.filter((r) => r.lenErrPct !== undefined).map((r) => Math.abs(r.lenErrPct));
+const med = (a) => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null;
+console.log('[eval] phi err(deg) per shot:', evalRows.filter((r) => r.phiErr !== undefined).map((r) => `${r.shot}:${r.phiErr}°(${r.phiErrSpoke}sp)`).join(' '));
+console.log('[eval] phi |err| median', med(phiVals), 'max', phiVals.length ? Math.max(...phiVals) : null);
+console.log('[eval] len truth/obs(%):', evalRows.filter((r) => r.lenErrPct !== undefined).map((r) => `${r.shot}:${r.lenTruth}/${r.lenObs}(${r.lenErrPct}%)`).join(' '));
+console.log('[eval] len |err%| median', med(lenVals), 'max', lenVals.length ? Math.max(...lenVals) : null);
 
 // ────────────────────────── 5) 连通域（元素卡用） ──────────────────────────
 function components(mask) {
@@ -306,7 +379,7 @@ function components(mask) {
 
 // ────────────────────────── 6) 每段元素卡 + shapes.json + report ──────────────────────────
 fs.mkdirSync(OUT, { recursive: true });
-const maskCount = masks.map((m) => { let c = 0; for (let i = 0; i < m.length; i++) c += m[i]; return c; });
+const maskCount = wmasks.map((m) => { let c = 0; for (let i = 0; i < m.length; i++) if (m[i]) c++; return c; });
 const detByT = new Map(dets.map((d) => [d.t, d]));
 const okSet = new Set(okDets.map((d) => d.t));
 const pal = an.palette.measured || {};
@@ -324,7 +397,7 @@ for (const sg of segs) {
   else repI = idxs.reduce((a, b) => (maskCount[b] > maskCount[a] ? b : a));
   const t = times[repI];
   const isHud = (c) => (c.bbox[3] <= 20 && c.bbox[0] <= 70) || c.bbox[1] >= 162; // 顶部段标 / 底部进度条+水印
-  const comps = components(masks[repI]).filter((c) => c.area >= 12 && !isHud(c)).slice(0, 24);
+  const comps = components(binOf(wmasks[repI])).filter((c) => c.area >= 12 && !isHud(c)).slice(0, 24);
   const det = okSet.has(t) ? detByT.get(t) : null;
   let spokeRows = null;
   if (det) {
@@ -386,11 +459,11 @@ const shapes = {
   unobtainable: [
     '字体轮廓：文字只到文字带框（textTracks），字形轮廓不可得',
     '位图素材：本片 0 件（src/scenes/selftalk 无 drawImage）',
-    `半径：分析带 [${RMIN},${RMAX}] px@320（${RMIN * S}–${RMAX * S} px@1920），外缘被带截断`,
+    `半径：检出用分析带 [${RMIN},${RMAX}] px@320（${RMIN * S}–${RMAX * S} px@1920）；len 对拍扫到 110 px@320（${110 * S} px@1920），更外未量`,
   ],
   rays: {
-    method: 'accent mask（rg>10 且 gb∈(0.05,0.55)·rg）→ 文字带 ubox 遮掉 → 中心搜索（粗格 8 px + top5 精修）→ 角度直方图（180 bins）→ 旋转自相关 n∈{8..24} → n=argmax corr · score=corr·(corr−mean) → φ=atan2(Σh sin nθ, Σh cos nθ)/n',
-    thresholds: { score: TH_SCORE, corr: 0.8, bandPx: [RMIN, RMAX] },
+    method: 'accent 加权（w=rg−10，色相 rg>10 ∧ gb∈(0.05,0.55)·rg）→ 只遮 accent 类文字带 → 中心搜索（粗格 8 px + top5 精修）→ 角度直方图（180 bins）→ 角向高通（减 ±12 bin 均值）→ 旋转自相关 n∈{8..24} · 谐波 tie-break（refC−0.03 内取最大 n）→ score=corr·(corr−mean) → φ=atan2(Σh sin nθ, Σh cos nθ)/n',
+    thresholds: { score: TH_SCORE, corr: TH_CORR, bandPx: [RMIN, RMAX], hpWinBins: HPWIN, tie: TIE },
     truthShots: truthRays.length, hitShots: hitRows.length,
     detail: evalRows,
     detections: okDets.map((d) => ({ t: d.t, n: d.n, cx: Math.round(d.cx * S), cy: Math.round(d.cy * S), phi: d.phi, score: d.score, corr: d.corr })),
@@ -408,22 +481,27 @@ const rl = [];
 rl.push('# 反推·非文字几何元素（D · 素材 / 矢量重建）— 报告');
 rl.push('');
 rl.push('- 工具：`tools/reverse-vector-shapes.mjs`（只读 `out/selftalk.mp4` + `out/reverse/analysis.json` 的 textTracks；真值只用于对拍）');
-rl.push(`- 复跑：\`node tools/reverse-vector-shapes.mjs\`（cwd = workspace:Kotonoha；~35 s：解码 13 s + 检测 20 s）`);
-rl.push(`- 采样：${AW}x${AH} rawvideo · 1 s 1 帧 · ${times.length} 样本 · 文字带用 analysis.textTracks 的 ubox 遮掉`);
+rl.push(`- 复跑：\`node tools/reverse-vector-shapes.mjs\`（cwd = workspace:Kotonoha；~70 s：解码 17 s + 检测 ~50 s）`);
+rl.push(`- 采样：${AW}x${AH} rawvideo · 1 s 1 帧 · ${times.length} 样本 · accent 加权 mask（w=rg−10）· 只遮 accent 类文字带（ink/err 不遮）`);
 rl.push('');
-rl.push('## 1 rays 对拍（vs 源码真值 K.pack(\'rays\', …) 的 x/y/n）');
+rl.push('## 1 rays 对拍（vs 源码真值 K.pack(\'rays\', …) 的 x/y/n/φ/len）');
 rl.push(`- 真值 rays 镜 ${truthRays.length} · 命中 ${hitRows.length}（n 相同 + 中心误差 ≤60 px@1920）`);
 rl.push('');
-rl.push('| 镜 | 真值 n | 真值中心(1920) | 检出 n | 检出 t | 中心误差 px | score | 判定 |');
-rl.push('|:--|--:|:--|--:|--:|--:|--:|:--|');
+rl.push('| 镜 | 真值 n | 真值中心(1920) | 检出 n | 检出 t | 中心误差 px | score | φ真/检 | φ误差°(sp) | len真/观 | len err% | 判定 |');
+rl.push('|:--|--:|:--|--:|--:|--:|--:|:--|:--|:--|:--|:--|');
 for (const r of evalRows) {
-  rl.push(`| ${r.shot} | ${r.truthN} | ${r.truthC.join(',')} | ${r.det ? r.det.n : '—'} | ${r.det ? r.det.t : '—'} | ${r.det ? r.det.err : '—'} | ${r.det ? r.det.score : '—'} | ${r.hit ? 'HIT' : 'MISS'} |`);
+  const phi = r.phiErr !== undefined ? `${r.phiTruth}/${r.phiDet} | ${r.phiErr} (${r.phiErrSpoke})` : '— | —';
+  const len = r.lenErrPct !== undefined ? `${r.lenTruth}/${r.lenObs} | ${r.lenErrPct}` : '— | —';
+  rl.push(`| ${r.shot} | ${r.truthN} | ${r.truthC.join(',')} | ${r.det ? r.det.n : '—'} | ${r.det ? r.det.t : '—'} | ${r.det ? r.det.err : '—'} | ${r.det ? r.det.score : '—'} | ${phi} | ${len} | ${r.hit ? 'HIT' : 'MISS'} |`);
 }
 rl.push('');
+rl.push(`- φ 对拍：真值 φ =（段内局部 t · 0.12 rad）mod 360/n · |err| median ${med(phiVals)}° · max ${phiVals.length ? Math.max(...phiVals) : '—'}°`);
+rl.push(`- len 对拍：真值 len·(0.45+0.55·d) ↔ 观测 = spoke/valley 径向对比度首次两连 < 0.5 的半径 · |err| median ${med(lenVals)}% · max ${lenVals.length ? Math.max(...lenVals) : '—'}%`);
 rl.push(`- 误报（过阈但不在真值 rays 镜内/条数不符）：${fp.length}`);
 rl.push(`- 残差（必须出声）：${evalRows.filter((r) => !r.hit).map((r) => r.shot).join(' · ') || '无'}`);
-rl.push('- 阈值：score ≥ ' + TH_SCORE + ' 且 corr ≥ 0.8；分析带 R ∈ [' + RMIN + ',' + RMAX + '] px@320（' + RMIN * S + '–' + RMAX * S + ' px@1920）');
-rl.push('- 未做/不可得：半径外缘被 RMAX 截断（不报 len 误差）；角度相位 φ 只写检出（未做真值相位对拍）；OCR / 内容不属本份');
+rl.push('- 方法：accent 加权（w=rg−10）→ 只遮 accent 文字带 → 角度直方图 180 bins → 角向高通 ±' + HPWIN + ' bins → 自相关 n∈{8..24} → 谐波 tie-break（refC−' + TIE + ' 内取最大 n）→ score=corr·(corr−mean)');
+rl.push('- 阈值：score ≥ ' + TH_SCORE + ' 且 corr ≥ ' + TH_CORR + '；分析带 R ∈ [' + RMIN + ',' + RMAX + '] px@320（' + RMIN * S + '–' + RMAX * S + ' px@1920）');
+rl.push('- 未做/不可得：OCR / 内容不属本份；ink / err 类几何未入本表（见 §5）');
 rl.push('');
 rl.push('## 2 每段元素卡（out/reverse/vectors/elements-seg*.svg）');
 rl.push('| 段 | 名 | t(s) | rays n | 中心(1920) | spokes observed/inferred | components |');
@@ -435,15 +513,20 @@ for (const c of cards) {
 rl.push('');
 rl.push('## 3 标注纪律');
 rl.push('- 实线 = observed（accent mask 实测）· 虚线 = inferred（同镜前后帧 / n 重对称推演补全，basis 写进 shapes.json）');
-rl.push('- 文字带（灰虚框）= analysis.textTracks 的 ubox，已从 mask 中排除（不算元素）；HUD 带（顶部段标 / 底部进度条）按位置排除');
+rl.push('- 文字带（灰虚框）= analysis.textTracks 的 ubox，**只遮 accent 类**（ink/err 文字进不了 accent mask；全遮会切掉与文字同高的 rays）；HUD 带按位置排除');
 rl.push('- 不可得：字体轮廓（只到带框）· 位图素材 0 件（selftalk 场景无 drawImage）');
-rl.push('- 颜色类 mask 只取了 accent 类（rays 为 accent）；ink / err 类未入几何对拍');
+rl.push('- 颜色类 mask 只取了 accent 类（rays 为 accent）；ink / err 类几何见 §5');
 rl.push('');
 rl.push('## 4 复跑命令');
 rl.push('```');
 rl.push('node tools/reverse-vector-shapes.mjs            # → out/reverse/vectors/{shapes.json,elements-seg1..6.svg,shapes-report.md}');
 rl.push('node tools/reverse-vector-shapes.mjs --debug    # 打印每条检出（t/n/score/center）');
 rl.push('```');
+rl.push('');
+rl.push('## 5 ink / err 类几何（一次性探针 · 2026-12-17 · 探针已删）');
+rl.push('- columns 计数（a5-r1 t=249 · 真值 columns n=14 · bw16 gap14 → pitch 30 px@1920 = 10 px@640）：640×360 x 投影（y∈[0.50,0.74]H · textTracks 盒遮掉）→ 等距 run 链 **14 个** · gap 10 px@640 → **命中 n=14**（后段有杂 run，需等距链筛）');
+rl.push('- hex 晶格 pitch（a5-a1 t=242 · 真值 s=24 → x 15.2 px@640 / y 13.6 / offset (7.6,13.6)）：ink mask 744 px · 2D 自相关 expected-lag corr 0.07–0.09 vs 噪声 top (2,1)=0.20 → **未成立**（ink 笔画淡、lw 1.5→0.5px@640，分辨不出）');
+rl.push('- err 类几何：未做（本片 err 只在段 4；色占比已由 report-elements 在元素面命中：段 4 0.0161 / 其余 0）');
 fs.writeFileSync(path.join(OUT, 'shapes-report.md'), rl.join('\n'));
 
 console.log('[out]', path.relative(root, OUT), '· shapes.json · elements-seg1..6.svg · shapes-report.md');
