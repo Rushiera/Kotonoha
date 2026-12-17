@@ -285,27 +285,33 @@ console.log('[eval] fp (score ok, 不在 rays shot)', fp.length, fp.slice(0, 20)
 // ── φ / len 对拍（对每个命中镜）──
 // φ 真值：rays pack `ang = i/n·2π + t·0.12`（t = 段内局部秒）→ φ = (local·0.12) mod 2π/n
 // len 真值：len·(0.45 + 0.55·d)（d 取该时刻 truthRows 的 o.d）；观测 = spoke/valley 径向对比度首次跌破 0.5 的半径
+// len：窄带楔对比（per-annulus n 阶对比）——|Δθ|<0.055rad 内带均值 − 0.055..0.11rad 外带均值；
+// 观测 = 首次连续两环 nb < 0.5×基线（基线 = r∈[20,40] 中位数）的半径。
+// （旧法 spoke/valley 径向比 (ms−mv)/(ms+mv)：a2-view2 被 spot 渐变的 accent 底摊平 → 28px 假停）
 function measureLen(w, cx, cy, n, phiDeg) {
   const phi = phiDeg * Math.PI / 180, per = 2 * Math.PI / n;
-  const at = (x, y) => (x < 0 || y < 0 || x >= AW || y >= AH) ? 0 : w[(y | 0) * AW + (x | 0)];
-  const ringMean = (rr, ang) => {
-    let s = 0;
-    for (const da of [-0.2, -0.1, 0, 0.1, 0.2]) {
-      const a = ang + da * per;
-      s += at(Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr));
-    }
-    return s / 5;
-  };
+  const WEDGE = 0.055;
   const prof = [];
   for (let rr = 12; rr <= 110; rr++) {
-    let ms = 0, mv = 0;
-    for (let k = 0; k < n; k++) { ms += ringMean(rr, phi + k * per); mv += ringMean(rr, phi + (k + 0.5) * per); }
-    ms /= n; mv /= n;
-    prof.push((ms - mv) / (ms + mv + 1e-6));
+    let inSum = 0, inN = 0, outSum = 0, outN = 0;
+    const rLo = rr - 0.5, rHi = rr + 0.5;
+    for (let y = 0; y < AH; y++) for (let x = 0; x < AW; x++) {
+      const dx = x - cx, dy = y - cy, r2 = dx * dx + dy * dy;
+      if (r2 < rLo * rLo || r2 >= rHi * rHi) continue;
+      const wt = w[y * AW + x];
+      if (!wt) continue;
+      const th = Math.atan2(dy, dx);
+      let a = th - phi; a = ((a % per) + per) % per;
+      const da = Math.min(a, per - a);
+      if (da < WEDGE) { inSum += wt; inN++; }
+      else if (da < 2 * WEDGE) { outSum += wt; outN++; }
+    }
+    prof.push((inN && outN) ? inSum / inN - outSum / outN : 0);
   }
-  let lenObs = null;
-  for (let i = 28 - 12; i < prof.length - 1; i++) if (prof[i] < 0.5 && prof[i + 1] < 0.5) { lenObs = i + 12; break; }
-  return lenObs;
+  const base = prof.filter((_, i) => i + 12 >= 20 && i + 12 <= 40).sort((a, b) => a - b);
+  const nbBase = base.length ? base[base.length >> 1] : 0;
+  for (let i = 20 - 12; i < prof.length - 1; i++) if (prof[i] < 0.5 * nbBase && prof[i + 1] < 0.5 * nbBase) return i + 12;
+  return null;
 }
 for (const r of evalRows) {
   if (!r.hitDet) continue;
@@ -481,7 +487,7 @@ const rl = [];
 rl.push('# 反推·非文字几何元素（D · 素材 / 矢量重建）— 报告');
 rl.push('');
 rl.push('- 工具：`tools/reverse-vector-shapes.mjs`（只读 `out/selftalk.mp4` + `out/reverse/analysis.json` 的 textTracks；真值只用于对拍）');
-rl.push(`- 复跑：\`node tools/reverse-vector-shapes.mjs\`（cwd = workspace:Kotonoha；~70 s：解码 17 s + 检测 ~50 s）`);
+rl.push(`- 复跑：\`node tools/reverse-vector-shapes.mjs\`（cwd = workspace:Kotonoha；~35 s：解码 12 s + 检测 22 s）`);
 rl.push(`- 采样：${AW}x${AH} rawvideo · 1 s 1 帧 · ${times.length} 样本 · accent 加权 mask（w=rg−10）· 只遮 accent 类文字带（ink/err 不遮）`);
 rl.push('');
 rl.push('## 1 rays 对拍（vs 源码真值 K.pack(\'rays\', …) 的 x/y/n/φ/len）');
@@ -496,7 +502,7 @@ for (const r of evalRows) {
 }
 rl.push('');
 rl.push(`- φ 对拍：真值 φ =（段内局部 t · 0.12 rad）mod 360/n · |err| median ${med(phiVals)}° · max ${phiVals.length ? Math.max(...phiVals) : '—'}°`);
-rl.push(`- len 对拍：真值 len·(0.45+0.55·d) ↔ 观测 = spoke/valley 径向对比度首次两连 < 0.5 的半径 · |err| median ${med(lenVals)}% · max ${lenVals.length ? Math.max(...lenVals) : '—'}%`);
+rl.push(`- len 对拍：真值 len·(0.45+0.55·d) ↔ 观测 = 窄带楔对比（内带 |Δθ|<0.055rad 均值 − 外带 0.055–0.11rad 均值）首次两连 < 0.5×基线（r∈[20,40] 中位）的半径 · |err| median ${med(lenVals)}% · max ${lenVals.length ? Math.max(...lenVals) : '—'}%`);
 rl.push(`- 误报（过阈但不在真值 rays 镜内/条数不符）：${fp.length}`);
 rl.push(`- 残差（必须出声）：${evalRows.filter((r) => !r.hit).map((r) => r.shot).join(' · ') || '无'}`);
 rl.push('- 方法：accent 加权（w=rg−10）→ 只遮 accent 文字带 → 角度直方图 180 bins → 角向高通 ±' + HPWIN + ' bins → 自相关 n∈{8..24} → 谐波 tie-break（refC−' + TIE + ' 内取最大 n）→ score=corr·(corr−mean)');
@@ -525,8 +531,9 @@ rl.push('```');
 rl.push('');
 rl.push('## 5 ink / err 类几何（一次性探针 · 2026-12-17 · 探针已删）');
 rl.push('- columns 计数（a5-r1 t=249 · 真值 columns n=14 · bw16 gap14 → pitch 30 px@1920 = 10 px@640）：640×360 x 投影（y∈[0.50,0.74]H · textTracks 盒遮掉）→ 等距 run 链 **14 个** · gap 10 px@640 → **命中 n=14**（后段有杂 run，需等距链筛）');
-rl.push('- hex 晶格 pitch（a5-a1 t=242 · 真值 s=24 → x 15.2 px@640 / y 13.6 / offset (7.6,13.6)）：ink mask 744 px · 2D 自相关 expected-lag corr 0.07–0.09 vs 噪声 top (2,1)=0.20 → **未成立**（ink 笔画淡、lw 1.5→0.5px@640，分辨不出）');
-rl.push('- err 类几何：未做（本片 err 只在段 4；色占比已由 report-elements 在元素面命中：段 4 0.0161 / 其余 0）');
+rl.push('- hex 晶格 pitch（960×540 复测 · 2D 自相关 vs 同距基线）：**成立**——a5-title t=228（真值 s=26 · amb hex grow=2/46 未长）：far top lag (25,0) corr .250 vs 同距基线 .035（7.1×）→ x pitch 50 px@1920 = 1.9·s → s≈26 ✓；辅证 (0,44) .103 ↔ 2 行之隔 2·1.7s/2=44.2@960 ✓ · (12,22) .078 ↔ (0.95s,1.7s)=(12.35,22.1) ✓');
+rl.push('- hex pitch 的 a5-a1 t=242 前轮「未成立」归因 = **amb hex 混频**：amb 的 hex s=34 → x-pitch 32.3@960 盖过 shot 的 s=24 → far top (33,0)=.118 ↔ 32.3 ✓；裁到 shot 区（x 660–767@960 · ink 734 px）后 s=24 的 (11,20)/(11,21)=.075–.083 · (23,0)=.076 出现（基线 .043）但弱（amb 残留）');
+rl.push('- err 类几何（640×360 · err 掩码 = classifyBright 类 3）：a4-fix t=196（真值 frame x 131..1251 · y 422..702 · 四角臂 c=30）→ 四角 ±8 px 的 err 像素 13/14/7/9 vs 均匀背景期望 1.2 → **四角可判**；但 err 类连通域 66–90 个（err wall 9 条/0.33 s + 文字 + frame 混在一起）→ 取不到整框 bbox → **角点级（部分）**');
 fs.writeFileSync(path.join(OUT, 'shapes-report.md'), rl.join('\n'));
 
 console.log('[out]', path.relative(root, OUT), '· shapes.json · elements-seg1..6.svg · shapes-report.md');
