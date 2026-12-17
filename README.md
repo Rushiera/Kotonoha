@@ -17,6 +17,7 @@
 - 预览：`node tools/server.mjs` → `http://127.0.0.1:5173/preview.html`（端口被占会顺延，看 stdout）
   - hover 高亮 · click 面板（含组件小图）· Alt+方向键 微调 override（Shift ×10）· 面板「导出 pick-overrides.json」
   - 分段按钮读 `data/segments.json`（01–06 点 n → `setT(start)`）
+- 反推预览：同 server → `/reverse-preview.html`（`?a=out/reverse_rea/analysis.json&v=out/reverse_rea/REA.mp4&t=<秒>`）——text track 框叠在源视频上 + 切点/轨时间轴（REA 试跑）
 - 自测：`node tools/pick-selftest.mjs`（15 项：call-site key / 精确路径命中 / post 逆变换 / override JSON / UI 链路）
 - 导出：`node tools/export.mjs --out out/selftalk.mp4`（全片 340 s · 10200 帧 · 1080p30 · ≈14 min → 长导出走 `proc-start`）
   - 区间：`--from 0 --to 3`；`--sheet out/x.png --times 0,1,2.5 --cols 4`

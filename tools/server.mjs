@@ -43,8 +43,35 @@ function serveFile(req, res) {
       res.writeHead(404).end('not found');
       return;
     }
+    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    // Range（视频拖动必需）：bytes=a-b / bytes=a- / bytes=-n → 206
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (m && (m[1] || m[2])) {
+      let start, end;
+      if (m[1]) {
+        start = +m[1];
+        end = m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
+      } else {
+        start = Math.max(0, st.size - +m[2]);
+        end = st.size - 1;
+      }
+      if (start > end || start >= st.size) {
+        res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }).end();
+        return;
+      }
+      res.writeHead(206, {
+        'Content-Type': type,
+        'Content-Range': `bytes ${start}-${end}/${st.size}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': end - start + 1,
+        'Cache-Control': 'no-store',
+      });
+      fs.createReadStream(file, { start, end }).pipe(res);
+      return;
+    }
     res.writeHead(200, {
-      'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      'Content-Type': type,
+      'Accept-Ranges': 'bytes',
       'Content-Length': st.size,
       'Cache-Control': 'no-store',
     });

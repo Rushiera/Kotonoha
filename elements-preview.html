@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Kotonoha — elements preview</title>
+<style>
+  html, body { margin: 0; background: #0a0a0a; color: #bbb; font: 14px/1.4 system-ui, sans-serif; }
+  #stage { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; }
+  #wrap { position: relative; width: min(960px, 100%); }
+  #view { display: block; width: 100%; height: auto; background: #000; }
+  #ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #bar { display: flex; gap: 10px; align-items: center; width: min(960px, 100%); flex-wrap: wrap; }
+  #seek { flex: 1; min-width: 180px; }
+  #tc { font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; }
+  button { background: #1e1e1e; color: #bbb; border: 1px solid #333; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
+  button:hover { color: #fff; border-color: #ff5b2e; }
+  #tl { width: min(960px, 100%); display: block; cursor: crosshair; }
+  #meta { width: min(960px, 100%); font-size: 12px; color: #8a8a8a; }
+  #list { width: min(960px, 100%); font: 12px/1.5 ui-monospace, Consolas, monospace; color: #9aa; white-space: pre-wrap; min-height: 1.5em; }
+  #hint { width: min(960px, 100%); font-size: 12px; color: #666; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="wrap">
+    <video id="view" muted playsinline preload="auto"></video>
+    <canvas id="ov"></canvas>
+  </div>
+  <div id="bar">
+    <button id="play">play</button>
+    <input id="seek" type="range" min="0" max="1" step="0.01" value="0">
+    <span id="tc">0.000</span>
+    <button id="prevShot" title="上一 shot">◀ shot</button>
+    <button id="nextShot" title="下一 shot">shot ▶</button>
+  </div>
+  <canvas id="tl" width="960" height="140"></canvas>
+  <div id="meta"></div>
+  <div id="list"></div>
+  <div id="hint">点击时间轴跳转 · 空格 播放/暂停 · 框=当前时刻的元素（亮=刚变化 tChangeEnd，暗=生命期内）· 顶部红刻度=shot · 条=元素生命期（纵=画面 y）</div>
+</div>
+<script type="module">
+// 元素表 preview —— elements.json（tools/elements.py 产出）+ 源 mp4
+//   /elements-preview.html?e=out/reverse_rea/elements.json&v=out/reverse_rea/REA.mp4
+const qs = new URLSearchParams(location.search);
+const EL_URL = qs.get('e') || 'out/reverse_rea/elements.json';
+const VID_URL = qs.get('v') || 'out/reverse_rea/REA.mp4';
+
+const doc = await (await fetch(EL_URL)).json();
+const DUR = doc.meta.duration, FPS = doc.meta.fps;
+const els = doc.elements || [];
+const shots = (doc.shots || []).map((s) => (typeof s === 'number' ? s : s.t)).sort((a, b) => a - b);
+
+const v = document.getElementById('view');
+const ov = document.getElementById('ov');
+const octx = ov.getContext('2d');
+const tl = document.getElementById('tl');
+const tctx = tl.getContext('2d');
+const seek = document.getElementById('seek');
+const tc = document.getElementById('tc');
+const playBtn = document.getElementById('play');
+const metaEl = document.getElementById('meta');
+const listEl = document.getElementById('list');
+
+metaEl.textContent = `${doc.meta.src} · ${FPS} fps · ${DUR}s · ${doc.meta.frames} 帧 · grid ${doc.meta.grid.join('×')} · cell ${doc.meta.cellPx}px@1920 · shots ${shots.length} · elements ${els.length}`;
+
+function hueOf(id) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return h % 360;
+}
+const colOf = (e) => `hsl(${hueOf(e.id)} 80% 60%)`;
+
+const readyP = new Promise((res, rej) => {
+  v.addEventListener('loadedmetadata', res, { once: true });
+  v.addEventListener('error', () => rej(new Error('video load failed: ' + VID_URL)), { once: true });
+});
+v.src = VID_URL;
+await readyP;
+seek.max = String(DUR);
+
+// ---- 静态时间轴（一次画到离屏，之后只叠 playhead）----
+const tlb = document.createElement('canvas');
+tlb.width = tl.width; tlb.height = tl.height;
+{
+  const c = tlb.getContext('2d');
+  const W = tlb.width, H = tlb.height;
+  c.fillStyle = '#141414'; c.fillRect(0, 0, W, H);
+  const X = (tt) => (tt / DUR) * W;
+  // shots 顶部刻度
+  c.strokeStyle = 'rgba(239,68,68,.8)'; c.lineWidth = 1;
+  c.beginPath();
+  for (const t of shots) { const x = Math.floor(X(t)) + 0.5; c.moveTo(x, 0); c.lineTo(x, 16); }
+  c.stroke();
+  // 元素生命期条：纵位置按画面 y（cy）
+  for (const e of els) {
+    const cy = (e.box[1] + e.box[3]) / 2 / 1080;
+    const y = 18 + cy * (H - 30);
+    c.fillStyle = colOf(e) + 'cc';
+    c.globalAlpha = 0.55;
+    c.fillRect(X(e.tIn), y, Math.max(1.2, X(e.tOut) - X(e.tIn)), 4);
+  }
+  c.globalAlpha = 1;
+  // 分钟刻度
+  c.fillStyle = '#666'; c.font = '10px system-ui, sans-serif'; c.textBaseline = 'top';
+  for (let q = 0; q <= Math.floor(DUR / 60); q++) {
+    const x = X(q * 60);
+    c.fillRect(x, H - 10, 1, 10);
+    if (q % 2 === 0) c.fillText(`${q}m`, x + 3, H - 12);
+  }
+}
+
+function activeAt(t) {
+  const out = [];
+  for (const e of els) if (t >= e.tIn - 1e-6 && t <= e.tOut + 1e-6) out.push(e);
+  return out;
+}
+
+function drawOverlay(t, act) {
+  const w = v.videoWidth, h = v.videoHeight;
+  if (!w || !h) return;
+  if (ov.width !== w || ov.height !== h) { ov.width = w; ov.height = h; }
+  octx.clearRect(0, 0, w, h);
+  const s = w / 1920;
+  const fs = Math.max(12, Math.round(w * 0.011));
+  octx.font = `${fs}px ui-monospace, Consolas, monospace`;
+  octx.textBaseline = 'bottom';
+  for (const e of act) {
+    const [x0, y0, x1, y1] = e.box;
+    const fresh = t <= e.tChangeEnd + 1 / FPS + 1e-6;
+    octx.save();
+    octx.strokeStyle = colOf(e);
+    octx.lineWidth = fresh ? 3 : 1.5;
+    octx.globalAlpha = fresh ? 0.95 : 0.55;
+    octx.strokeRect(x0 * s, y0 * s, (x1 - x0) * s, (y1 - y0) * s);
+    if (fresh) {
+      octx.globalAlpha = 0.12; octx.fillStyle = colOf(e);
+      octx.fillRect(x0 * s, y0 * s, (x1 - x0) * s, (y1 - y0) * s);
+      octx.globalAlpha = 0.95;
+      octx.fillStyle = colOf(e);
+      octx.fillText(e.id, x0 * s + 2, Math.max(fs, y0 * s - 2));
+    }
+    octx.restore();
+  }
+  octx.fillStyle = 'rgba(0,0,0,.6)';
+  octx.fillRect(0, 0, Math.round(w * 0.16), fs + 12);
+  octx.fillStyle = '#fff';
+  octx.fillText(`t=${t.toFixed(3)}s (${act.length})`, 6, fs + 6);
+}
+
+function drawTimeline(t) {
+  tctx.clearRect(0, 0, tl.width, tl.height);
+  tctx.drawImage(tlb, 0, 0);
+  const x = (t / DUR) * tl.width;
+  tctx.strokeStyle = '#fff'; tctx.lineWidth = 1.5;
+  tctx.beginPath(); tctx.moveTo(x, 0); tctx.lineTo(x, tl.height); tctx.stroke();
+}
+
+let actCache = [];
+function sync(t) {
+  tc.textContent = t.toFixed(3);
+  seek.value = String(t);
+  actCache = activeAt(t);
+  drawOverlay(t, actCache);
+  drawTimeline(t);
+  const lines = actCache.slice(0, 24).map((e) =>
+    `${e.id} ${e.tIn.toFixed(2)}–${e.tOut.toFixed(2)} (${e.dur.toFixed(2)}s) box ${e.box.join(',')} cells ${e.cells} nf ${e.nf} peak ${e.peak}`);
+  if (actCache.length > 24) lines.push(`… +${actCache.length - 24} 条`);
+  if (!lines.length) lines.push('（此刻无活动元素）');
+  listEl.textContent = lines.join('\n');
+}
+
+function setT(t) {
+  const tt = Math.max(0, Math.min(DUR - 1e-3, t));
+  v.currentTime = tt;
+  sync(tt);
+}
+
+seek.addEventListener('input', () => setT(+seek.value));
+v.addEventListener('timeupdate', () => { if (v.paused) sync(v.currentTime); });
+v.addEventListener('seeked', () => sync(v.currentTime));
+
+playBtn.onclick = () => { if (v.paused) v.play(); else v.pause(); };
+v.addEventListener('play', () => { playBtn.textContent = 'pause'; requestAnimationFrame(tick); });
+v.addEventListener('pause', () => { playBtn.textContent = 'play'; sync(v.currentTime); });
+function tick() { if (!v.paused) { sync(v.currentTime); requestAnimationFrame(tick); } }
+
+function jumpShot(dir) {
+  const t = v.currentTime; let target = null;
+  if (dir > 0) { for (const c of shots) if (c > t + 0.05) { target = c; break; } }
+  else { for (let i = shots.length - 1; i >= 0; i--) if (shots[i] < t - 0.05) { target = shots[i]; break; } }
+  if (target != null) setT(target);
+}
+document.getElementById('prevShot').onclick = () => jumpShot(-1);
+document.getElementById('nextShot').onclick = () => jumpShot(1);
+
+tl.addEventListener('click', (e) => {
+  const r = tl.getBoundingClientRect();
+  setT(((e.clientX - r.left) / r.width) * DUR);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); playBtn.click(); }
+  else if (e.code === 'ArrowRight') setT(v.currentTime + 1);
+  else if (e.code === 'ArrowLeft') setT(v.currentTime - 1);
+});
+
+const t0 = qs.has('t') ? +qs.get('t') : 0;
+if (t0 > 0) setT(t0); else sync(0);
+window.__elpreview = { ready: true, duration: DUR, fps: FPS, n: els.length, shots: shots.length,
+  seek: setT, getT: () => v.currentTime, active: () => actCache.map((e) => e.id) };
+</script>
+</body>
+</html>
