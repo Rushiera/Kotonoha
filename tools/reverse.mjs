@@ -23,9 +23,6 @@ const TH = 88;       // 文字亮像素 luma 阈值（实测：80 会吃进 latt
 const ROW_MIN = 4;   // 一「行亮带」至少该行有这么多亮像素
 const TH_LO = 60;    // 小字低阈值通道（40px 灰字 maxLuma ~104：TH88 下只剩 ~10 px，起不了带）
 const LO_MAX_H = 12; // 低阈值通道只收小字带（h ≤ 12 @320x180）
-const SPLIT_TV = 0.15;  // 同 y 内容签名差（16x8 指纹 tv 距离）> 阈 → 拆轨（同位置快切 slam）
-const SPLIT_M = 2;      // 连续这么多帧超阈 → 确认拆
-const SPLIT_GRACE = 12; // 轨头这么多帧不判（入场动画：slam 缩放 / wipe / 滑入）
 const GW = 16, GH = 9, GC = GW * GH, GD = GC * 4;
 let gridSig;
 const gCnt = new Float32Array(GC), gR = new Float32Array(GC), gG = new Float32Array(GC), gB = new Float32Array(GC), gBri = new Float32Array(GC);
@@ -53,20 +50,16 @@ const rowCnt = new Int32Array(AH), rowMin = new Int16Array(AH), rowMax = new Int
 const rowSR = new Float64Array(AH), rowSG = new Float64Array(AH), rowSB = new Float64Array(AH);
 const rowCntLo = new Int32Array(AH), rowMinLo = new Int16Array(AH), rowMaxLo = new Int16Array(AH);
 
-// 行带统计：空列率 / 填充率 / 16x8 内容指纹（归一化亮像素分布）/ 均值色
+// 行带统计：空列率 / 填充率 / 均值色
 function bandStats(y0, y1, x0, x1, th, buf) {
   const w = x1 - x0 + 1, h = y1 - y0 + 1;
   const colCnt = new Int32Array(w);
-  const fp = new Float32Array(128);
   let rs = 0, gs = 0, bs = 0, n = 0;
   for (let yy = y0; yy <= y1; yy++) {
-    const cy = Math.min(7, Math.floor((yy - y0) / h * 8));
     for (let x = x0; x <= x1; x++) {
       const p = yy * AW + x;
       if (lum[p] > th) {
         colCnt[x - x0]++;
-        const cx = Math.min(15, Math.floor((x - x0) / w * 16));
-        fp[cy * 16 + cx]++;
         const o = p * 3;
         rs += buf[o]; gs += buf[o + 1]; bs += buf[o + 2];
         n++;
@@ -75,11 +68,7 @@ function bandStats(y0, y1, x0, x1, th, buf) {
   }
   let zero = 0;
   for (let i = 0; i < w; i++) if (!colCnt[i]) zero++;
-  let tot = 0;
-  for (let i = 0; i < 128; i++) tot += fp[i];
-  tot = tot || 1;
-  for (let i = 0; i < 128; i++) fp[i] /= tot;
-  return { zeroFrac: zero / w, fill: n / (w * h), fp, n, r: Math.round(rs / (n || 1)), g: Math.round(gs / (n || 1)), b: Math.round(bs / (n || 1)) };
+  return { zeroFrac: zero / w, fill: n / (w * h), n, r: Math.round(rs / (n || 1)), g: Math.round(gs / (n || 1)), b: Math.round(bs / (n || 1)) };
 }
 
 // 带内深谷（双峰）→ 按谷底拆成两段；拆出的段去边缘弱行（< 0.4 × 段内最大）
@@ -92,7 +81,7 @@ function splitRange(y0, y1, rc) {
     for (let j = y0; j < i; j++) if (rc[j] > lmax) lmax = rc[j];
     for (let j = i + 1; j <= y1; j++) if (rc[j] > rmax) rmax = rc[j];
     const mn = Math.min(lmax, rmax);
-    if (mn >= 12 && rc[i] <= mn * 0.3 && rc[i] < bv) { bv = rc[i]; bi = i; }
+    if (mn >= 12 && rc[i] <= mn * 0.2 && rc[i] < bv) { bv = rc[i]; bi = i; }
   }
   if (bi < 0) return [[y0, y1]];
   const parts = [...splitRange(y0, bi - 1, rc), ...splitRange(bi + 1, y1, rc)];
@@ -106,13 +95,6 @@ function splitRange(y0, y1, rc) {
     if (hi - lo + 1 >= 2) out.push([lo, hi]);
   }
   return out;
-}
-
-// 内容指纹距离（tv 距离 0..1）
-function tvDist(a, b) {
-  let s = 0;
-  for (let i = 0; i < 128; i++) s += Math.abs(a[i] - b[i]);
-  return s / 2;
 }
 
 function processFrame(buf, f) {
@@ -180,7 +162,7 @@ function processFrame(buf, f) {
     const st = bandStats(y0, y1, x0, x1, th, buf);
     if (st.n < 12) return;
     bands.push({ f, y0, y1, x0, x1, cnt: st.n, h, w, r: st.r, g: st.g, b: st.b,
-      zeroFrac: +st.zeroFrac.toFixed(3), fill: +st.fill.toFixed(3), fp: st.fp, lo: !!lo });
+      zeroFrac: +st.zeroFrac.toFixed(3), fill: +st.fill.toFixed(3), lo: !!lo });
   };
   {
     let y = 0;
@@ -267,7 +249,10 @@ console.log(`[decode] ${fIdx} frames in ${((Date.now() - t0) / 1000).toFixed(1)}
 // ════════════════════════════════════════════════════════════════
 // 1) 切点检测
 // ════════════════════════════════════════════════════════════════
-// 1) 切点检测 —— 双侧窗「大范围色变化」评分（16x9 网格色的 pre/post 均值差，三尺度取 max）
+// 1) 切点检测 —— 端点差 C4：16x9 网格色「帧 i-4 vs i+4」的 RGB 均差（w=4 → 0.27 s 窗，覆盖 fade 0.3–0.4 s；峰落在过渡中点）
+//    流程：局部极大 → NMS ±18 帧 → s≥0.8 且 ratio≥2（相对 ±90 帧中位基线）→ 邻域去重 <0.95 s 取高分
+//    → 亮像素（luma>88）均值跃升 >1000 排除（文字 / kinetic 入场的签名）→ 边界 = 峰 − 0.20 s（fade 中点 → shot start）
+//    旧双侧窗 sigScore 语义不变（保留对照，不用于判定：峰在 fade 中点、文字入场同样触发 → .753/.635）
 function sigScore(i, k) {
   let s = 0;
   for (let d = 1; d <= k; d++) {
@@ -279,23 +264,49 @@ function sigScore(i, k) {
   }
   return s / (k * GC * 3);
 }
+const CUT_W = 4;              // 端点半窗（帧）
+const CUT_NMS = 18;           // 候选去重 ±0.6 s
+const CUT_MIN_S = 0.8;        // 绝对分下限（暗段弱切点 ~0.8）
+const CUT_MIN_RATIO = 2;      // 相对局部基线（±90 帧中位，去 ±20 帧）
+const CUT_MERGE = 0.95;       // 邻域去重窗口（秒）
+const CUT_EDGE = 0.20;        // 峰 → 边界偏移（秒）
+const CUT_BRIGHT_JUMP = 1000; // 亮像素均值跃升阈值（文字 / kinetic 入场排除）
+function cutEdge(i) {
+  const a = (i - CUT_W) * GD, b = (i + CUT_W) * GD;
+  let s = 0;
+  for (let q = 0; q < GC; q++) {
+    const o = q * 4;
+    s += Math.abs(gridSig[a + o] - gridSig[b + o]) + Math.abs(gridSig[a + o + 1] - gridSig[b + o + 1]) + Math.abs(gridSig[a + o + 2] - gridSig[b + o + 2]);
+  }
+  return s / (GC * 3);
+}
 const cutS = new Float32Array(N);
-for (let i = 13; i < N - 13; i++) cutS[i] = Math.max(sigScore(i, 3), sigScore(i, 6), sigScore(i, 12));
+for (let i = CUT_W + 1; i < N - CUT_W - 1; i++) cutS[i] = cutEdge(i);
 const cutCand = [];
-for (let i = 2; i < N - 2; i++) if (cutS[i] > cutS[i - 1] && cutS[i] >= cutS[i + 1] && cutS[i] > 0.5) cutCand.push(i);
+for (let i = CUT_W + 1; i < N - CUT_W - 1; i++) if (cutS[i] > cutS[i - 1] && cutS[i] >= cutS[i + 1] && cutS[i] > 0.5) cutCand.push(i);
 cutCand.sort((a, b) => cutS[b] - cutS[a]);
 const cutTaken = new Uint8Array(N);
 const cutPeaks = [];
 for (const i of cutCand) {
   if (cutTaken[i]) continue;
   cutPeaks.push(i);
-  for (let k = -18; k <= 18; k++) { const j = i + k; if (j >= 0 && j < N) cutTaken[j] = 1; }
+  for (let k = -CUT_NMS; k <= CUT_NMS; k++) { const j = i + k; if (j >= 0 && j < N) cutTaken[j] = 1; }
 }
 const bgOfCut = (i) => { const b = []; for (let k = -90; k <= 90; k++) { const j = i + k; if (Math.abs(k) > 20 && j >= 0 && j < N) b.push(cutS[j]); } b.sort((x, y) => x - y); return b.length ? b[b.length >> 1] : 0; };
+// 阈值 → 邻域去重（升序扫；相邻 < CUT_MERGE 秒取高分）
+const cutMerged = [];
+for (const i of cutPeaks.filter((j) => cutS[j] >= CUT_MIN_S && cutS[j] / Math.max(0.1, bgOfCut(j)) >= CUT_MIN_RATIO).sort((a, b) => a - b)) {
+  const last = cutMerged[cutMerged.length - 1];
+  if (last !== undefined && (i - last) / FPS <= CUT_MERGE) { if (cutS[i] > cutS[last]) cutMerged[cutMerged.length - 1] = i; }
+  else cutMerged.push(i);
+}
+// 亮像素阶跃：候选处 [i+6,i+14] 均值 − [i−14,i−6] 均值 > 阈值 → 文字 / kinetic 入场（非切点）
+const brightJump = (i) => { let a = 0, b = 0; for (let k = 6; k <= 14; k++) { a += brightN[Math.max(0, i - k)]; b += brightN[Math.min(N - 1, i + k)]; } return (b - a) / 9; };
 const cuts = [{ t: 0, peak: 0, ratio: 0, dur: 0 }];   // 片头：无前帧可比的边界
-for (const i of cutPeaks) {
+for (const i of cutMerged) {
+  if (brightJump(i) > CUT_BRIGHT_JUMP) continue;
   const s = cutS[i], bm = bgOfCut(i), ratio = s / Math.max(0.1, bm);
-  if (ratio >= 2 && s >= 1.5) cuts.push({ t: +(i / FPS).toFixed(3), peak: +s.toFixed(2), ratio: +ratio.toFixed(1), dur: 0 });
+  cuts.push({ t: +Math.max(0, i / FPS - CUT_EDGE).toFixed(3), peak: +s.toFixed(2), ratio: +ratio.toFixed(1), dur: 0 });
 }
 cuts.sort((a, b) => a.t - b.t);
 
@@ -339,29 +350,44 @@ const tracks = [];
   for (const tr of active) finish(tr);
 }
 
-// ── 同 y 内容突变拆轨：稳定（前 5 帧 d 小）→ 跳变（d > SPLIT_TV）→ 再稳定（后 12 帧里 ≥4 帧 d 小）
-//    把同位置快切 slam 并成的一条轨拆回多条；入场动画（slam 缩放 / kinetic 逐字 / wipe）因「前不稳」不拆
+// ── 同 y 内容突变拆轨（同位置快切 slam 并轨 → 分轨）
+//    高度跳变 ≥2×（大字进出）或 颜色类变（ink → accent）→ 切；
+//    两者都要求「新状态持续 ≥5 帧 且 旧状态此前持续 ≥5 帧」（挡动画帧间抖动 / err↔accent 闪烁）
 function splitTracksByContent(list) {
+  const famOf = (b) => ((b.r - b.g > 45 && b.r - b.b > 70) ? 'warm' : 'ink');
+  const hOf = (b) => b.y1 - b.y0 + 1;
+  const wOf = (b) => b.x1 - b.x0 + 1;
   const out = [];
   for (const tr of list) {
     const fr = tr.frames;
-    if (fr.length < 18) { out.push(tr); continue; }
-    const d = new Float32Array(fr.length);
-    for (let i = 1; i < fr.length; i++) d[i] = tvDist(fr[i - 1].fp, fr[i].fp);
+    const n = fr.length;
+    if (n < 12) { out.push(tr); continue; }
     const cuts = [];
-    let segStart = 0;
-    for (let i = 12; i <= fr.length - 7; i++) {
-      if (d[i] <= SPLIT_TV) continue;
-      const before = [];
-      for (let k = Math.max(segStart + 1, i - 5); k < i; k++) before.push(d[k]);
-      if (before.length < 3) continue;
-      before.sort((a, b) => a - b);
-      const med = before[before.length >> 1], mx = before[before.length - 1];
-      if (!(med < 0.06 && mx < 0.13)) continue;
-      let run = 0, ok = false;
-      for (let k = i + 1; k < Math.min(fr.length, i + 13); k++) { run = d[k] < 0.06 ? run + 1 : 0; if (run >= 4) { ok = true; break; } }
-      if (!ok) continue;
-      cuts.push(i); segStart = i; i += 10;
+    for (let i = 5; i < n - 5; i++) {
+      const a = fr[i - 1], b = fr[i];
+      let hit = '';
+      const ca = famOf(a), cb = famOf(b);
+      if (ca !== cb) {
+        let ok = true;
+        for (let k = i; k < i + 5; k++) if (famOf(fr[k]) !== cb) { ok = false; break; }
+        for (let k = i - 5; k < i; k++) if (famOf(fr[k]) !== ca) { ok = false; break; }
+        if (ok) hit = 'color ' + ca + '->' + cb;
+      }
+      if (!hit) {
+        const ha = hOf(a), hb = hOf(b), wa = wOf(a), wb = wOf(b);
+        const hJump = hb >= ha * 2 || ha >= hb * 2;
+        const wJump = wb >= wa * 2 || wa >= wb * 2;
+        if (hJump && wJump) {
+          let ok = true;
+          for (let k = i; k < i + 5; k++) { const h = hOf(fr[k]); if (h < hb * 0.7 || h > hb * 1.4) { ok = false; break; } }
+          if (ok) hit = 'hw ' + ha + 'x' + wa + '->' + hb + 'x' + wb;
+        }
+      }
+      if (hit) {
+        if (process.argv.includes('--debug')) console.log('[split]', b.f, (b.f / FPS).toFixed(2), 'trk0', (fr[0].f / FPS).toFixed(2), hit);
+        cuts.push(i);
+        i += 4;
+      }
     }
     if (!cuts.length) { out.push(tr); continue; }
     let prev = 0;
@@ -413,6 +439,9 @@ const textTracks = normTracks.filter((t) => {
   const asp = w / Math.max(1, h);
   if (asp < 1.3 || asp > 45) return false;
   if (t.fill > 0.85) return false;      // 实心块：方块光标
+  if (t.fill < 0.05) return false;      // 稀疏点线 / 虚线
+  if (h > 150 && t.zeroFrac > 0.4) return false;   // 巨块（lattice / 柱阵，非单行文字）；大字 slam 是密块（zeroFrac 小）
+  if (t.lo && t.n < 15) return false;   // 低阈值通道的瞬态光斑（短命 → 非文字）
   return true;
 });
 
