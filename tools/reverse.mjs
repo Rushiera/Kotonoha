@@ -21,6 +21,11 @@ const RR = 1920 / 320; // 分析分辨率 → 1080p 坐标比
 const AW = 320, AH = 180, FRAME_BYTES = AW * AH * 3;
 const TH = 88;       // 文字亮像素 luma 阈值（实测：80 会吃进 lattice 横排 → 13 条误报；88 时 5 条误报）
 const ROW_MIN = 4;   // 一「行亮带」至少该行有这么多亮像素
+const TH_LO = 60;    // 小字低阈值通道（40px 灰字 maxLuma ~104：TH88 下只剩 ~10 px，起不了带）
+const LO_MAX_H = 12; // 低阈值通道只收小字带（h ≤ 12 @320x180）
+const SPLIT_TV = 0.15;  // 同 y 内容签名差（16x8 指纹 tv 距离）> 阈 → 拆轨（同位置快切 slam）
+const SPLIT_M = 2;      // 连续这么多帧超阈 → 确认拆
+const SPLIT_GRACE = 12; // 轨头这么多帧不判（入场动画：slam 缩放 / wipe / 滑入）
 const GW = 16, GH = 9, GC = GW * GH, GD = GC * 4;
 let gridSig;
 const gCnt = new Float32Array(GC), gR = new Float32Array(GC), gG = new Float32Array(GC), gB = new Float32Array(GC), gBri = new Float32Array(GC);
@@ -46,16 +51,81 @@ const prevLum = new Uint8Array(AW * AH);
 const lum = new Uint8Array(AW * AH);
 const rowCnt = new Int32Array(AH), rowMin = new Int16Array(AH), rowMax = new Int16Array(AH);
 const rowSR = new Float64Array(AH), rowSG = new Float64Array(AH), rowSB = new Float64Array(AH);
+const rowCntLo = new Int32Array(AH), rowMinLo = new Int16Array(AH), rowMaxLo = new Int16Array(AH);
+
+// 行带统计：空列率 / 填充率 / 16x8 内容指纹（归一化亮像素分布）/ 均值色
+function bandStats(y0, y1, x0, x1, th, buf) {
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const colCnt = new Int32Array(w);
+  const fp = new Float32Array(128);
+  let rs = 0, gs = 0, bs = 0, n = 0;
+  for (let yy = y0; yy <= y1; yy++) {
+    const cy = Math.min(7, Math.floor((yy - y0) / h * 8));
+    for (let x = x0; x <= x1; x++) {
+      const p = yy * AW + x;
+      if (lum[p] > th) {
+        colCnt[x - x0]++;
+        const cx = Math.min(15, Math.floor((x - x0) / w * 16));
+        fp[cy * 16 + cx]++;
+        const o = p * 3;
+        rs += buf[o]; gs += buf[o + 1]; bs += buf[o + 2];
+        n++;
+      }
+    }
+  }
+  let zero = 0;
+  for (let i = 0; i < w; i++) if (!colCnt[i]) zero++;
+  let tot = 0;
+  for (let i = 0; i < 128; i++) tot += fp[i];
+  tot = tot || 1;
+  for (let i = 0; i < 128; i++) fp[i] /= tot;
+  return { zeroFrac: zero / w, fill: n / (w * h), fp, n, r: Math.round(rs / (n || 1)), g: Math.round(gs / (n || 1)), b: Math.round(bs / (n || 1)) };
+}
+
+// 带内深谷（双峰）→ 按谷底拆成两段；拆出的段去边缘弱行（< 0.4 × 段内最大）
+function splitRange(y0, y1, rc) {
+  const h = y1 - y0 + 1;
+  if (h < 16) return [[y0, y1]];
+  let bi = -1, bv = 1e9;
+  for (let i = y0 + 2; i <= y1 - 2; i++) {
+    let lmax = 0, rmax = 0;
+    for (let j = y0; j < i; j++) if (rc[j] > lmax) lmax = rc[j];
+    for (let j = i + 1; j <= y1; j++) if (rc[j] > rmax) rmax = rc[j];
+    const mn = Math.min(lmax, rmax);
+    if (mn >= 12 && rc[i] <= mn * 0.3 && rc[i] < bv) { bv = rc[i]; bi = i; }
+  }
+  if (bi < 0) return [[y0, y1]];
+  const parts = [...splitRange(y0, bi - 1, rc), ...splitRange(bi + 1, y1, rc)];
+  const out = [];
+  for (const [a, b] of parts) {
+    let mx = 0;
+    for (let i = a; i <= b; i++) if (rc[i] > mx) mx = rc[i];
+    let lo = a, hi = b;
+    while (lo < hi && rc[lo] < mx * 0.4) lo++;
+    while (hi > lo && rc[hi] < mx * 0.4) hi--;
+    if (hi - lo + 1 >= 2) out.push([lo, hi]);
+  }
+  return out;
+}
+
+// 内容指纹距离（tv 距离 0..1）
+function tvDist(a, b) {
+  let s = 0;
+  for (let i = 0; i < 128; i++) s += Math.abs(a[i] - b[i]);
+  return s / 2;
+}
 
 function processFrame(buf, f) {
   // 1) luma + 行投影 + 帧差 + 16x9 网格签名
   let madSum = 0, lumSum = 0, bn = 0;
   rowCnt.fill(0); rowMin.fill(AW); rowMax.fill(-1); rowSR.fill(0); rowSG.fill(0); rowSB.fill(0);
+  rowCntLo.fill(0); rowMinLo.fill(AW); rowMaxLo.fill(-1);
   gCnt.fill(0); gR.fill(0); gG.fill(0); gB.fill(0); gBri.fill(0);
   const cols = new Float64Array(16);
   for (let y = 0; y < AH; y++) {
     const ro = y * AW, gy = (y * GH / AH) | 0;
     let cnt = 0, mn = AW, mx = -1, sr = 0, sg = 0, sb = 0;
+    let cntLo = 0, mnLo = AW, mxLo = -1;
     for (let x = 0; x < AW; x++) {
       const p = ro + x, o = p * 3;
       const r = buf[o], g = buf[o + 1], b = buf[o + 2];
@@ -76,12 +146,14 @@ function processFrame(buf, f) {
         const q = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
         histPB[q]++; histPBS[q * 3] += r; histPBS[q * 3 + 1] += g; histPBS[q * 3 + 2] += b;
       }
+      if (l > TH_LO) { cntLo++; if (x < mnLo) mnLo = x; if (x > mxLo) mxLo = x; }
     }
     if (cnt > 0) {
       rowCnt[y] = cnt; rowMin[y] = mn; rowMax[y] = mx;
       rowSR[y] = sr; rowSG[y] = sg; rowSB[y] = sb;
       bn += cnt;
     }
+    if (cntLo > 0) { rowCntLo[y] = cntLo; rowMinLo[y] = mnLo; rowMaxLo[y] = mxLo; }
   }
   for (let g = 0; g < GC; g++) {
     const c = gCnt[g] || 1, o = f * GD + g * 4;
@@ -95,28 +167,62 @@ function processFrame(buf, f) {
   }
   prevLum.set(lum);
 
-  // 2) 行带（文字行候选）
+  // 2) 行带（文字行候选）：主阈值 TH；带内深谷按谷底拆开（大字吞小字）；再做一遍小字低阈值通道（40px 灰字）
   const bands = [];
-  let y = 0;
-  while (y < AH) {
-    if (rowCnt[y] < ROW_MIN) { y++; continue; }
-    let y0 = y, y1 = y, gap = 0;
-    let x0 = rowMin[y], x1 = rowMax[y], cnt = rowCnt[y];
-    let sr = rowSR[y], sg = rowSG[y], sb = rowSB[y];
-    let yy = y + 1;
-    while (yy < AH) {
-      if (rowCnt[yy] >= ROW_MIN) {
-        if (rowMin[yy] < x0) x0 = rowMin[yy]; if (rowMax[yy] > x1) x1 = rowMax[yy];
-        cnt += rowCnt[yy]; sr += rowSR[yy]; sg += rowSG[yy]; sb += rowSB[yy];
-        y1 = yy; gap = 0; yy++;
-      } else if (gap < 1 && yy + 1 < AH && rowCnt[yy + 1] >= ROW_MIN) { gap++; yy++; }
-      else break;
+  const pushBand = (y0, y1, rmn, rmx, th, lo) => {
+    let x0 = AW, x1 = -1;
+    for (let yy = y0; yy <= y1; yy++) {
+      if (rmn[yy] < x0) x0 = rmn[yy];
+      if (rmx[yy] > x1) x1 = rmx[yy];
     }
     const h = y1 - y0 + 1, w = x1 - x0 + 1;
-    if (h >= 2 && h <= 80 && w >= 6 && cnt >= 12) {
-      bands.push({ y0, y1, x0, x1, cnt, r: Math.round(sr / cnt), g: Math.round(sg / cnt), b: Math.round(sb / cnt) });
+    if (h < 2 || h > 80 || w < 6) return;
+    const st = bandStats(y0, y1, x0, x1, th, buf);
+    if (st.n < 12) return;
+    bands.push({ f, y0, y1, x0, x1, cnt: st.n, h, w, r: st.r, g: st.g, b: st.b,
+      zeroFrac: +st.zeroFrac.toFixed(3), fill: +st.fill.toFixed(3), fp: st.fp, lo: !!lo });
+  };
+  {
+    let y = 0;
+    while (y < AH) {
+      if (rowCnt[y] < ROW_MIN) { y++; continue; }
+      let y0 = y, y1 = y, gap = 0, yy = y + 1;
+      while (yy < AH) {
+        if (rowCnt[yy] >= ROW_MIN) { y1 = yy; gap = 0; yy++; }
+        else if (gap < 1 && yy + 1 < AH && rowCnt[yy + 1] >= ROW_MIN) { gap++; yy++; }
+        else break;
+      }
+      const h = y1 - y0 + 1;
+      if (h >= 2 && h <= 80) for (const [a, b] of splitRange(y0, y1, rowCnt)) pushBand(a, b, rowMin, rowMax, TH, false);
+      y = yy;
     }
-    y = yy;
+  }
+  // 低阈值通道：只收小字带，且不与主带重叠（同位置已被 TH 通道收过）
+  {
+    const mainBands = bands.slice();
+    let y = 0;
+    while (y < AH) {
+      if (rowCntLo[y] < ROW_MIN) { y++; continue; }
+      let y0 = y, y1 = y, gap = 0, yy = y + 1;
+      while (yy < AH) {
+        if (rowCntLo[yy] >= ROW_MIN) { y1 = yy; gap = 0; yy++; }
+        else if (gap < 1 && yy + 1 < AH && rowCntLo[yy + 1] >= ROW_MIN) { gap++; yy++; }
+        else break;
+      }
+      const h = y1 - y0 + 1;
+      if (h >= 2 && h <= LO_MAX_H) {
+        const ovMain = mainBands.some((b) => Math.min(b.y1, y1) - Math.max(b.y0, y0) + 1 >= Math.min(h, b.y1 - b.y0 + 1) * 0.5);
+        if (!ovMain) {
+          const before = bands.length;
+          for (const [a, b] of splitRange(y0, y1, rowCntLo)) pushBand(a, b, rowMinLo, rowMaxLo, TH_LO, true);
+          for (let k = before; k < bands.length; k++) {
+            const bd = bands[k];
+            if (bd.w < 8 || bd.cnt < 18 || bd.zeroFrac > 0.4 || bd.fill < 0.15 || bd.fill > 0.85) { bands.splice(k, 1); k--; }
+          }
+        }
+      }
+      y = yy;
+    }
   }
   bandsByFrame[f] = bands;
 
@@ -232,9 +338,45 @@ const tracks = [];
   }
   for (const tr of active) finish(tr);
 }
+
+// ── 同 y 内容突变拆轨：稳定（前 5 帧 d 小）→ 跳变（d > SPLIT_TV）→ 再稳定（后 12 帧里 ≥4 帧 d 小）
+//    把同位置快切 slam 并成的一条轨拆回多条；入场动画（slam 缩放 / kinetic 逐字 / wipe）因「前不稳」不拆
+function splitTracksByContent(list) {
+  const out = [];
+  for (const tr of list) {
+    const fr = tr.frames;
+    if (fr.length < 18) { out.push(tr); continue; }
+    const d = new Float32Array(fr.length);
+    for (let i = 1; i < fr.length; i++) d[i] = tvDist(fr[i - 1].fp, fr[i].fp);
+    const cuts = [];
+    let segStart = 0;
+    for (let i = 12; i <= fr.length - 7; i++) {
+      if (d[i] <= SPLIT_TV) continue;
+      const before = [];
+      for (let k = Math.max(segStart + 1, i - 5); k < i; k++) before.push(d[k]);
+      if (before.length < 3) continue;
+      before.sort((a, b) => a - b);
+      const med = before[before.length >> 1], mx = before[before.length - 1];
+      if (!(med < 0.06 && mx < 0.13)) continue;
+      let run = 0, ok = false;
+      for (let k = i + 1; k < Math.min(fr.length, i + 13); k++) { run = d[k] < 0.06 ? run + 1 : 0; if (run >= 4) { ok = true; break; } }
+      if (!ok) continue;
+      cuts.push(i); segStart = i; i += 10;
+    }
+    if (!cuts.length) { out.push(tr); continue; }
+    let prev = 0;
+    for (const c of [...cuts, fr.length]) {
+      const part = fr.slice(prev, c);
+      if (part.length) out.push({ f0: part[0].f, f1: part[part.length - 1].f, lastF: part[part.length - 1].f, tStart: part[0].f / FPS, tEnd: part[part.length - 1].f / FPS, last: part[part.length - 1], frames: part, n: part.length });
+      prev = c;
+    }
+  }
+  return out;
+}
+const contentTracks = splitTracksByContent(tracks);
 // 汇总 track 统计（中位框）
 const normTracks = [];
-for (const tr of tracks) {
+for (const tr of contentTracks) {
   const n = tr.frames.length;
   const ys0 = tr.frames.map((b) => b.y0).sort((a, b) => a - b);
   const ys1 = tr.frames.map((b) => b.y1).sort((a, b) => a - b);
@@ -250,23 +392,28 @@ for (const tr of tracks) {
   let cls = 'ink';
   if (r - g > 70 && g - b < 30 && g < 120) cls = 'err';
   else if (r - g > 45 && r - b > 70) cls = 'accent';
+  const zfs = tr.frames.map((b) => b.zeroFrac).sort((a, b) => a - b);
+  const fills = tr.frames.map((b) => b.fill).sort((a, b) => a - b);
   normTracks.push({
     tStart: +tr.tStart.toFixed(3), tEnd: +tr.tEnd.toFixed(3), dur: +((tr.tEnd - tr.tStart) + 1 / FPS).toFixed(3), n,
     y0: +(med(ys0) * RR).toFixed(0), y1: +(med(ys1) * RR).toFixed(0), x0: +(med(xs0) * RR).toFixed(0), x1: +(med(xs1) * RR).toFixed(0),
     ubox: [+(ux0 * RR).toFixed(0), +(uy0 * RR).toFixed(0), +(ux1 * RR).toFixed(0), +(uy1 * RR).toFixed(0)],
     color: [Math.round(r), Math.round(g), Math.round(b)], cls,
+    zeroFrac: +med(zfs).toFixed(3), fill: +med(fills).toFixed(3), lo: !!tr.frames[0].lo,
   });
 }
 // HUD 过滤：左上段标（y≤115 & x0≤400）与底部条/水印（y0≥980）→ 单独归类，不进文字轴指标
 const hudTracks = normTracks.filter((t) => (t.y1 <= 115 && t.x0 <= 400) || (t.y0 >= 980));
-// 文字带形状过滤：高≥18（1080 坐标）· 宽高比 1.3–25（挡方块光标 / 长横线 / 竖条）
+// 文字带形状 / 纹理过滤：高≥18（1080 坐标）· 宽高比 1.3–45 · 非稀疏点线（zeroFrac）· 非实心块（fill）
 const textTracks = normTracks.filter((t) => {
   if (hudTracks.includes(t)) return false;
   if (t.dur < 0.2) return false;
   const w = t.x1 - t.x0, h = t.y1 - t.y0;
   if (h < 18) return false;
   const asp = w / Math.max(1, h);
-  return asp >= 1.3 && asp <= 45;
+  if (asp < 1.3 || asp > 45) return false;
+  if (t.fill > 0.85) return false;      // 实心块：方块光标
+  return true;
 });
 
 // ════════════════════════════════════════════════════════════════
