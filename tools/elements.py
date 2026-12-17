@@ -5,6 +5,8 @@
   每帧 320×180 灰度 → 与前一帧绝对差 → 10×10 网格（32×18）cell 均值 →
   cell > TH_CELL → 变化掩码 → 8 连通域 → box → 跨帧 IoU 并轨 → element{tIn,tOut,box,...}
   大变化（变化 cell 占比 ≥ CUT_FRAC）= 切镜 → flush 活跃元素。
+  v1（2026-12-18）：+ MV feat（PyAV flags2 1<<28 → side_data MOTION_VECTORS → feat.mv）
+                   + 首帧 baseline（meta.f0：mean/std/32×18 grid）
 
 用法（cwd = Kotonoha）：
   py-run tools/elements.py [--src out/reverse_rea/REA.mp4] [--out out/reverse_rea/elements.json]
@@ -17,6 +19,7 @@ import sys
 import time
 
 import av
+from av.sidedata.sidedata import Type as SDType
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -77,6 +80,30 @@ def iou(a, b):
     return inter / ua if ua else 0.0
 
 
+def mv_of(mv, box_cells, vw, vh):
+    """MV (side_data ndarray · 单帧) 按 cell box 聚合 → (n, nz, abs, dx, dy)。
+    box_cells = (x0,y0,x1,y1) cell 坐标（32×18 grid）；MV 坐标是视频像素（vw×vh）。
+    位移单位 = motion_x / motion_scale（video px）。"""
+    if mv is None or len(mv) == 0:
+        return (0, 0, 0.0, 0.0, 0.0)
+    x0, y0, x1, y1 = box_cells
+    px = vw / GW
+    py = vh / GH
+    m = ((mv["src_x"] >= x0 * px) & (mv["src_x"] < x1 * px) &
+         (mv["src_y"] >= y0 * py) & (mv["src_y"] < y1 * py))
+    n = int(m.sum())
+    if n == 0:
+        return (0, 0, 0.0, 0.0, 0.0)
+    mx = mv["motion_x"][m].astype(np.float64)
+    my = mv["motion_y"][m].astype(np.float64)
+    sc = mv["motion_scale"][m].astype(np.float64)
+    sc = np.where(sc == 0, 1.0, sc)
+    dx = mx / sc
+    dy = my / sc
+    nz = int(((mx != 0) | (my != 0)).sum())
+    return (n, nz, float(np.abs(dx).sum() + np.abs(dy).sum()), float(dx.sum()), float(dy.sum()))
+
+
 def finalize(e, elements, fps):
     x0, y0, x1, y1 = e["box"]
     w = (x1 - x0) * CELL_PX
@@ -93,6 +120,12 @@ def finalize(e, elements, fps):
             "aspect": round(w / max(1, h), 2),
             "cx": round((x0 + x1) / 2 / GW, 3),
             "cy": round((y0 + y1) / 2 / GH, 3),
+            "mv": {
+                "n": e.get("mv_n", 0), "nz": e.get("mv_nz", 0),
+                "abs": round(e.get("mv_abs", 0.0) / max(1, e.get("mv_nz", 0)), 3),
+                "dx": round(e.get("mv_dx", 0.0) / max(1, e.get("mv_nz", 0)), 3),
+                "dy": round(e.get("mv_dy", 0.0) / max(1, e.get("mv_nz", 0)), 3),
+            },
         },
         "label": None,
     })
@@ -115,6 +148,8 @@ def main():
     fps = float(s.average_rate)
     if abs(fps - round(fps)) < 1e-2:
         fps = float(round(fps))
+    s.codec_context.flags2 |= (1 << 28)   # FFmpeg: export motion vectors（feat.mv 用）
+    vw, vh = s.codec_context.width, s.codec_context.height
     t0w = time.time()
 
     prev = None
@@ -124,16 +159,23 @@ def main():
     last_shot = -99.0
     nframe = 0
     nused = 0
+    f0 = None
     for f in c.decode(s):
         t = float(f.time) if f.time is not None else nframe / fps
         nframe += 1
         if a.tto is not None and t > a.tto:
             break
+        mvs = f.side_data.get(SDType.MOTION_VECTORS)
+        mv = mvs.to_ndarray() if mvs is not None else None
         g = f.reformat(width=AW, height=AH, format="gray").to_ndarray()
         if a.tfrom is not None and t < a.tfrom:
             prev = g.astype(np.int16)
             continue
         nused += 1
+        if f0 is None:
+            f0 = {"mean": round(float(g.mean()), 1), "std": round(float(g.std()), 1),
+                  "grid": [int(v) for v in np.round(
+                      g.reshape(GH, CELL, GW, CELL).mean(axis=(1, 3))).reshape(-1).astype(int).tolist()]}
         if prev is None:
             prev = g.astype(np.int16)
             continue
@@ -163,6 +205,7 @@ def main():
             active = still
             for (x0, y0, x1, y1, n) in comps:
                 peak = float(cells[y0:y1, x0:x1].max())
+                mvn, mvz, mva, mvdx, mvdy = mv_of(mv, (x0, y0, x1, y1), vw, vh)
                 best = None
                 bi = 0.0
                 for e in active:
@@ -177,9 +220,16 @@ def main():
                     best["nf"] += 1
                     best["cells"] = max(best["cells"], n)
                     best["peak"] = max(best["peak"], peak)
+                    best["mv_n"] += mvn
+                    best["mv_nz"] += mvz
+                    best["mv_abs"] += mva
+                    best["mv_dx"] += mvdx
+                    best["mv_dy"] += mvdy
                 else:
                     active.append({"tIn": t, "tLast": t, "box": (x0, y0, x1, y1),
-                                   "nf": 1, "cells": n, "peak": peak})
+                                   "nf": 1, "cells": n, "peak": peak,
+                                   "mv_n": mvn, "mv_nz": mvz, "mv_abs": mva,
+                                   "mv_dx": mvdx, "mv_dy": mvdy})
         else:
             still = []
             for e in active:
@@ -242,6 +292,7 @@ def main():
             "gap": GAP,
             "iouMin": IOU_MIN,
             "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "f0": f0,
         },
         "shots": shots,
         "elements": elements,
