@@ -54,7 +54,9 @@ try {
   const T1 = arg('to') ? +arg('to') : duration;
 
   // 可选音轨：config.audio {file, start?} 或 --audio <path> / --audio-start <sec>
-  const AUDIO = arg('audio', cfg.audio?.file ?? null);
+  // --no-audio：段导出（export-par 分段并行 / 增量）只出视频——音轨全片最后只混一次
+  const NO_AUDIO = argv.includes('--no-audio');
+  const AUDIO = NO_AUDIO ? null : arg('audio', cfg.audio?.file ?? null);
   const AUDIO_START = +(arg('audio-start', cfg.audio?.start ?? 0));
   if (AUDIO && !fs.existsSync(path.resolve(ROOT, AUDIO))) throw new Error(`audio not found: ${AUDIO}`);
 
@@ -92,13 +94,14 @@ try {
       '-vf', `tile=${cols}x${rows}:padding=6:color=0x303030`, '-frames:v', '1', OUT];
   } else {
     frames = Math.round((T1 - T0) * FPS);
+    // 音频寻址 = audio.start + 片内起点 T0（--from 段导出从 T0 处的音开始，不从 audio.start 重头）
     const audioArgs = AUDIO
-      ? ['-ss', String(AUDIO_START), '-i', path.resolve(ROOT, AUDIO), '-c:a', 'aac', '-b:a', '192k', '-t', String(+(T1 - T0).toFixed(3))]
+      ? ['-ss', String(+(AUDIO_START + T0).toFixed(3)), '-i', path.resolve(ROOT, AUDIO), '-c:a', 'aac', '-b:a', '192k', '-t', String(+(T1 - T0).toFixed(3))]
       : [];
     ffArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'png', '-framerate', String(FPS), '-i', '-',
       ...audioArgs,
       '-c:v', cfg.export.codec, '-crf', String(cfg.export.crf), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', OUT];
-    if (AUDIO) console.log(`[export] audio: ${AUDIO} (start ${AUDIO_START}s)`);
+    if (AUDIO) console.log(`[export] audio: ${AUDIO} (file offset ${+(AUDIO_START + T0).toFixed(3)}s)`);
   }
 
   const ff = spawn(FFMPEG, ffArgs, { stdio: ['pipe', 'inherit', 'inherit'] });

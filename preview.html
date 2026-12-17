@@ -56,6 +56,8 @@ if (isExport) {
     ready: true,
     duration: film.duration,
     fps: film.fps,
+    // 段级增量导出（export-par.mjs）用：shot 清单（id + 起止）→ 判「哪一段依赖哪些场景源文件」
+    shots: film.shots.map((s) => ({ id: s.id, start: s.start, end: s.end })),
     width: canvas.width,
     height: canvas.height,
     renderFrame: (t) => film.renderFrame(t),
