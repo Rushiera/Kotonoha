@@ -563,6 +563,8 @@ for (const x of textPass) {
 for (const x of fragDropped) trackRecs.get(x).reason = 'frag';
 const textTracks = textPass.filter((x) => !fragDropped.has(x));
 for (const x of textTracks) trackRecs.get(x).stage = 'text';
+// ── 文字事件表（#17 B 分表）：textTracks 的入点 → 文字事件（与切点表并列的第二张表）──
+const textEvents = textTracks.map((t, i) => ({ i, t: t.tStart, tEnd: t.tEnd, dur: t.dur, cls: t.cls }));
 
 // ════════════════════════════════════════════════════════════════
 // 3) 色板
@@ -644,6 +646,11 @@ for (const tc of truthCuts) {
   else cutMissed.push({ truth: tc, nearest: bi >= 0 ? cuts[bi].t : null, d: bi >= 0 ? +bd.toFixed(3) : null });
 }
 const cutFalse = cuts.filter((c, i) => !usedDet.has(i)).map((c) => ({ t: c.t, peak: c.peak, dur: c.dur, ratio: c.ratio, spread: c.spread, s6: c.s6, s12: c.s12, bj: c.bj, m4: c.m4 }));
+// ── 分表（#17 B）：误报里落在真值文字事件 ±0.5 s 邻域 → 文字事件类（切点表不计它）──
+const TEXT_EVENT_NEAR = 0.5;
+const nearTruthText = (t) => truth.texts.some((e) => t >= e.tIn - TEXT_EVENT_NEAR && t <= e.tOut + TEXT_EVENT_NEAR);
+const cutFalseText = cutFalse.filter((c) => nearTruthText(c.t));
+const cutFalseOther = cutFalse.filter((c) => !nearTruthText(c.t));
 const absErrs = cutMatches.map((m) => Math.abs(m.err)).sort((a, b) => a - b);
 cutMetrics = {
   truth: truthCuts.length, detected: cuts.length, matched: cutMatches.length,
@@ -652,6 +659,9 @@ cutMetrics = {
   medianAbsErr: +(absErrs[absErrs.length >> 1] ?? null), p90AbsErr: +(absErrs[Math.floor(absErrs.length * 0.9)] ?? null), maxAbsErr: +(absErrs[absErrs.length - 1] ?? null),
   meanBias: +(cutMatches.reduce((s, m) => s + m.err, 0) / Math.max(1, cutMatches.length)).toFixed(3),
   missed: cutMissed, false: cutFalse,
+  // 分表（#17 B）：切点表 = 检出 − 文字事件类误报；文字事件表见 textEvents / textMetrics
+  falseTextEvents: cutFalseText, falseOther: cutFalseOther,
+  cutTable: { detected: cuts.length - cutFalseText.length, precision: +(cutMatches.length / Math.max(1, cuts.length - cutFalseText.length)).toFixed(3) },
 };
 
 // 4.2 文字轴
@@ -723,6 +733,7 @@ const analysis = {
   meta: { src: path.relative(root, SRC).replace(/\\/g, '/'), fps: FPS, duration: DUR, frames: fIdx, analysisRes: [AW, AH], frameBytes: FRAME_BYTES, generatedAt: new Date().toISOString() },
   cuts: cuts.map((c) => ({ t: c.t, peak: c.peak, dur: c.dur, ratio: c.ratio, spread: c.spread, s6: c.s6, s12: c.s12, bj: c.bj, m4: c.m4 })),
   textTracks: textTracks,
+  textEvents: textEvents,
   hudTracks: hudTracks,
   palette: { measured, truth: truth ? truth.palette : null, metrics: paletteMetrics },
   metrics: { cut: cutMetrics, text: textMetrics, palette: paletteMetrics },
@@ -763,6 +774,8 @@ lines.push('## 1 切点');
 lines.push(`- 检出 ${cutMetrics.detected} · 命中 ${cutMetrics.matched}/${cutMetrics.truth}（recall ${cutMetrics.recall} · precision ${cutMetrics.precision}）`);
 lines.push(`- 误差 |Δ|：median ${cutMetrics.medianAbsErr}s · p90 ${cutMetrics.p90AbsErr}s · max ${cutMetrics.maxAbsErr}s · bias ${cutMetrics.meanBias}s（容差 ±${TOL}s）`);
 lines.push(`- 漏检 ${cutMetrics.missed.length} · 误报 ${cutMetrics.false.length}`);
+lines.push(`- 分表（#17 B）：切点表 ${cutMetrics.cutTable.detected} 条 · precision ${cutMetrics.cutTable.precision}（扣文字事件类 ${cutMetrics.falseTextEvents.length}）· 纯误报 ${cutMetrics.falseOther.length}`);
+lines.push(`- 文字事件表：${textEvents.length} 条（textTracks 入点）· 命中 ${textMetrics.matched}/${textMetrics.truth}（recall ${textMetrics.recall} · precision ${textMetrics.precision}）`);
 lines.push('');
 lines.push('## 2 文字轴');
 lines.push(`- 检出 track ${textMetrics.detected} · 命中 ${textMetrics.matched}/${textMetrics.truth}（recall ${textMetrics.recall} · precision ${textMetrics.precision}）`);
@@ -791,7 +804,7 @@ lines.push(`- 解码：${AW}x${AH}@${FPS} · ${fIdx} 帧（${DUR}s）· 直接�
 lines.push('- 真值：无（--truth none / 文件不在）→ 只报检测输出；recall / precision 无定义');
 lines.push('');
 lines.push('## 1 切点');
-lines.push(`- 检出 ${cuts.length}（含 t=0）`);
+lines.push(`- 检出 ${cuts.length}（含 t=0）· 文字事件表 ${textEvents.length}（textTracks 入点）`);
 lines.push(`- t 前 60：${JSON.stringify(cuts.slice(0, 60).map((c) => c.t))}`);
 lines.push('');
 lines.push('## 2 文字轴');
@@ -816,6 +829,7 @@ if (truth) {
 console.log('[cuts] detected', cuts.length, '· matched', cutMetrics.matched, '/', cutMetrics.truth,
   '· recall', cutMetrics.recall, '· precision', cutMetrics.precision,
   '· medErr', cutMetrics.medianAbsErr, '· p90', cutMetrics.p90AbsErr, '· bias', cutMetrics.meanBias);
+console.log('[cuts][B] cutTable', cutMetrics.cutTable.detected, '· precision', cutMetrics.cutTable.precision, '· falseTextEvents', cutMetrics.falseTextEvents.length, '· falseOther', cutMetrics.falseOther.length);
 console.log('[text] tracks', textTracks.length, '· matched', textMetrics.matched, '/', textMetrics.truth,
   '· recall', textMetrics.recall, '· precision', textMetrics.precision,
   '· start med', textMetrics.startMedianAbsErr, '· end med', textMetrics.endMedianAbsErr, '· cover', textMetrics.coverMean);
