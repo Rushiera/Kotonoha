@@ -11,6 +11,8 @@
 用法（cwd = Kotonoha）：
   py-run tools/elements.py [--src out/reverse_rea/REA.mp4] [--out out/reverse_rea/elements.json]
                            [--from S] [--to E] [--verbose]
+                           [--trace] [--trace-out out/reverse_rea/elements-trace.json]
+  --trace：观测面④——逐帧 [f, frac, comps, active] · hits（每帧命中的 element id）· events（new / merge / fin / shot）
 """
 import argparse
 import json
@@ -104,7 +106,7 @@ def mv_of(mv, box_cells, vw, vh):
     return (n, nz, float(np.abs(dx).sum() + np.abs(dy).sum()), float(dx.sum()), float(dy.sum()))
 
 
-def finalize(e, elements, fps):
+def finalize(e, elements, fps, why=None, tr=None, fi=None, ft=None):
     x0, y0, x1, y1 = e["box"]
     w = (x1 - x0) * CELL_PX
     h = (y1 - y0) * CELL_PX
@@ -128,7 +130,13 @@ def finalize(e, elements, fps):
             },
         },
         "label": None,
+        "_eid": e.get("_eid", 0),
     })
+    if tr is not None:
+        tr["events"].append({"f": fi, "t": None if ft is None else round(ft, 3), "k": "fin",
+                             "eid": e.get("_eid", 0), "why": why,
+                             "tIn": round(e["tIn"], 3), "tLast": round(e["tLast"], 3),
+                             "cells": e["cells"], "nf": e["nf"]})
 
 
 def main():
@@ -138,10 +146,15 @@ def main():
     ap.add_argument("--from", dest="tfrom", type=float, default=None)
     ap.add_argument("--to", dest="tto", type=float, default=None)
     ap.add_argument("--verbose", action="store_true")
+    ap.add_argument("--trace", action="store_true", help="落逐帧 trace（frames / hits / events）")
+    ap.add_argument("--trace-out", dest="trace_out", default=None)
     a = ap.parse_args()
 
     src = a.src if os.path.isabs(a.src) else os.path.join(ROOT, a.src)
     out = a.out if os.path.isabs(a.out) else os.path.join(ROOT, a.out)
+    trace_out = a.trace_out or os.path.join(os.path.dirname(out), "elements-trace.json")
+    trace_out = trace_out if os.path.isabs(trace_out) else os.path.join(ROOT, trace_out)
+    TR = {"frames": [], "hits": [], "events": []} if a.trace else None
 
     c = av.open(src)
     s = c.streams.video[0]
@@ -160,11 +173,16 @@ def main():
     nframe = 0
     nused = 0
     f0 = None
+    eid_next = 0
+    last_fi = None
+    last_t = None
     for f in c.decode(s):
         t = float(f.time) if f.time is not None else nframe / fps
         nframe += 1
+        fi = nframe - 1
         if a.tto is not None and t > a.tto:
             break
+        last_fi, last_t = fi, t
         mvs = f.side_data.get(SDType.MOTION_VECTORS)
         mv = mvs.to_ndarray() if mvs is not None else None
         g = f.reformat(width=AW, height=AH, format="gray").to_ndarray()
@@ -178,6 +196,8 @@ def main():
                       g.reshape(GH, CELL, GW, CELL).mean(axis=(1, 3))).reshape(-1).astype(int).tolist()]}
         if prev is None:
             prev = g.astype(np.int16)
+            if TR is not None:
+                TR["frames"].append([fi, 0.0, 0, 0])
             continue
         d = np.abs(g.astype(np.int16) - prev)
         prev = g.astype(np.int16)
@@ -188,9 +208,13 @@ def main():
         if frac >= CUT_FRAC and t - last_shot > CUT_MERGE:
             shots.append({"t": round(t, 3), "frac": round(frac, 3)})
             last_shot = t
+            nfin = len(active)
             for e in active:
-                finalize(e, elements, fps)
+                finalize(e, elements, fps, "shot", TR, fi, t)
             active = []
+            if TR is not None:
+                TR["events"].append({"f": fi, "t": round(t, 3), "k": "shot", "frac": round(frac, 3), "nFin": nfin})
+                TR["frames"].append([fi, round(frac, 4), 0, 0])
             continue
 
         if mask.any():
@@ -199,10 +223,11 @@ def main():
             still = []
             for e in active:
                 if t - e["tLast"] > GAP:
-                    finalize(e, elements, fps)
+                    finalize(e, elements, fps, "gap", TR, fi, t)
                 else:
                     still.append(e)
             active = still
+            hits_row = []
             for (x0, y0, x1, y1, n) in comps:
                 peak = float(cells[y0:y1, x0:x1].max())
                 mvn, mvz, mva, mvdx, mvdy = mv_of(mv, (x0, y0, x1, y1), vw, vh)
@@ -225,22 +250,42 @@ def main():
                     best["mv_abs"] += mva
                     best["mv_dx"] += mvdx
                     best["mv_dy"] += mvdy
+                    if TR is not None:
+                        bb = best["box"]
+                        hits_row.append(best["_eid"])
+                        TR["events"].append({"f": fi, "t": round(t, 3), "k": "merge", "eid": best["_eid"],
+                                             "iou": round(bi, 2),
+                                             "comp": [int(x0 * CELL_PX), int(y0 * CELL_PX), int(x1 * CELL_PX), int(y1 * CELL_PX)],
+                                             "box": [int(bb[0] * CELL_PX), int(bb[1] * CELL_PX), int(bb[2] * CELL_PX), int(bb[3] * CELL_PX)],
+                                             "cells": n, "peak": round(peak, 2), "frac": round(frac, 4)})
                 else:
+                    eid_next += 1
+                    eid = eid_next
                     active.append({"tIn": t, "tLast": t, "box": (x0, y0, x1, y1),
                                    "nf": 1, "cells": n, "peak": peak,
                                    "mv_n": mvn, "mv_nz": mvz, "mv_abs": mva,
-                                   "mv_dx": mvdx, "mv_dy": mvdy})
+                                   "mv_dx": mvdx, "mv_dy": mvdy, "_eid": eid})
+                    if TR is not None:
+                        hits_row.append(eid)
+                        TR["events"].append({"f": fi, "t": round(t, 3), "k": "new", "eid": eid,
+                                             "box": [int(x0 * CELL_PX), int(y0 * CELL_PX), int(x1 * CELL_PX), int(y1 * CELL_PX)],
+                                             "cells": n, "peak": round(peak, 2), "frac": round(frac, 4)})
+            if TR is not None:
+                TR["hits"].append([fi, hits_row])
+                TR["frames"].append([fi, round(frac, 4), len(comps), len(active)])
         else:
             still = []
             for e in active:
                 if t - e["tLast"] > GAP:
-                    finalize(e, elements, fps)
+                    finalize(e, elements, fps, "gap", TR, fi, t)
                 else:
                     still.append(e)
             active = still
+            if TR is not None:
+                TR["frames"].append([fi, round(frac, 4), 0, len(active)])
 
     for e in active:
-        finalize(e, elements, fps)
+        finalize(e, elements, fps, "end", TR, last_fi, last_t)
     sdur = float(s.duration * s.time_base) if s.duration else nframe / fps
     c.close()
 
@@ -276,6 +321,31 @@ def main():
         e["tChangeEnd"] = e["tOut"]
         e["tOut"] = round(max(end, e["tOut"]), 3)
         e["dur"] = round(e["tOut"] - e["tIn"], 3)
+
+    if TR is not None:
+        eid_map = {e.get("_eid", 0): e["id"] for e in elements}
+        for ev in TR["events"]:
+            if "eid" in ev:
+                ev["eid"] = eid_map.get(ev["eid"], "?")
+        tr_hits = [[f0_, [eid_map.get(x, "?") for x in ids]] for f0_, ids in TR["hits"]]
+        from collections import Counter
+        ck = Counter(ev["k"] for ev in TR["events"])
+        trace_doc = {
+            "meta": {"src": a.src.replace("\\", "/"), "fps": fps, "duration": round(sdur, 3),
+                     "frames": nframe, "used": nused,
+                     "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                     "params": {"thCell": TH_CELL, "cutFrac": CUT_FRAC, "cutMerge": CUT_MERGE,
+                                "gap": GAP, "iouMin": IOU_MIN, "grid": [GW, GH],
+                                "cellPx": int(CELL_PX)}},
+            "frames": TR["frames"], "hits": tr_hits, "events": TR["events"],
+        }
+        os.makedirs(os.path.dirname(trace_out), exist_ok=True)
+        with open(trace_out, "w", encoding="utf-8") as fh:
+            json.dump(trace_doc, fh, ensure_ascii=False)
+        print("[trace] frames", len(TR["frames"]), "hits", len(tr_hits), "events", dict(ck),
+              "->", trace_out)
+    for e in elements:
+        e.pop("_eid", None)
 
     doc = {
         "meta": {

@@ -9,6 +9,8 @@ mv 4 类：块匹配抽检 0 同向 → 只记「运动矢量方向」，不称 
 
 用法（cwd = Kotonoha）：
   py-run tools/elements-label.py [--dry]
+  写：out/reverse_rea/elements.json（就地加：label / labelBy / tracks / grain / sub）
+     out/reverse_rea/label-scan.json（观测面⑥：每元素的 tov/yov/xov 匹配量 vs 阈值 + 首个未达条件 why）
 
 标签（顺序即优先级；首个命中的规则定 label）：
   text-block  ≥2 条 textTrack 与之时空匹配（同框多行 → grain=multi，sub=各轨 box）
@@ -24,6 +26,7 @@ mv 4 类：块匹配抽检 0 同向 → 只记「运动矢量方向」，不称 
 import argparse
 import json
 import os
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EL = os.path.join(ROOT, "out/reverse_rea/elements.json")
@@ -46,19 +49,41 @@ def ov(a0, a1, b0, b1):
     return max(0.0, min(a1, b1) - max(a0, b0))
 
 
-def text_hits(e, tracks):
-    """时空匹配的 textTrack 下标列表。"""
+TOV_MIN = 0.2     # 时间重叠 ≥0.2 s
+YOV_FRAC = 0.5    # y 重叠 ≥ 轨高 50%
+XOV_FRAC = 0.2    # x 重叠 ≥ 轨宽 20%
+
+
+def text_scan(e, tracks, topk=3):
+    """时空匹配扫描 → (hits, near)。
+    hits = 严格阈值命中的 textTrack 下标（升序，与 text_hits 同口径）。
+    near = 有接触的候选（tov>0 或 空间双过）按接近度前 topk：tov / yov / xov + 首个未达条件 why（tov | yov | xov | hit）。
+    观测面⑥：看「为什么这元素没标 text-*」——匹配量 vs 阈值（0.2 s · 50% · 20%）。"""
     x0, y0, x1, y1 = e["box"]
-    hits = []
+    rows = []
     for i, tr in enumerate(tracks):
         tov = ov(e["tIn"], e["tOut"], tr["tStart"], tr["tEnd"])
-        if tov < 0.2:
-            continue
         yov = ov(y0, y1, tr["y0"], tr["y1"])
         xov = ov(x0, x1, tr["x0"], tr["x1"])
-        if yov >= 0.5 * max(1, tr["y1"] - tr["y0"]) and xov >= 0.2 * max(1, tr["x1"] - tr["x0"]):
-            hits.append(i)
-    return hits
+        ymin = YOV_FRAC * max(1, tr["y1"] - tr["y0"])
+        xmin = XOV_FRAC * max(1, tr["x1"] - tr["x0"])
+        if tov < TOV_MIN:
+            why = "tov"
+        elif yov < ymin:
+            why = "yov"
+        elif xov < xmin:
+            why = "xov"
+        else:
+            why = "hit"
+        if tov <= 0 and not (yov >= ymin and xov >= xmin):
+            continue
+        score = min(tov / TOV_MIN, 1.0) + min(yov / ymin, 1.0) + min(xov / xmin, 1.0)
+        rows.append((score, i, tov, yov, xov, ymin, xmin, why))
+    rows.sort(key=lambda r: (-r[0], r[1]))
+    near = [{"tr": r[1], "tov": round(r[2], 2), "yov": int(round(r[3])), "xov": int(round(r[4])),
+             "yMin": int(round(r[5])), "xMin": int(round(r[6])), "why": r[7]} for r in rows[:topk]]
+    hits = sorted(r[1] for r in rows if r[7] == "hit")
+    return hits, near
 
 
 def label_of(e, hits):
@@ -84,7 +109,10 @@ def label_of(e, hits):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry", action="store_true", help="只印统计，不写回")
+    ap.add_argument("--scan-out", dest="scan_out", default=None)
     a = ap.parse_args()
+    scan_out = a.scan_out or os.path.join(ROOT, "out/reverse_rea/label-scan.json")
+    scan_out = scan_out if os.path.isabs(scan_out) else os.path.join(ROOT, scan_out)
 
     doc = json.load(open(EL, encoding="utf-8"))
     an = json.load(open(AN, encoding="utf-8"))
@@ -94,8 +122,9 @@ def main():
     from collections import Counter
     cnt = Counter()
     multi = 0
+    scan = []
     for e in els:
-        hits = text_hits(e, tracks)
+        hits, near = text_scan(e, tracks)
         lab, why = label_of(e, hits)
         e["label"] = lab
         e["labelBy"] = why
@@ -112,6 +141,7 @@ def main():
         else:
             e.pop("sub", None)
         cnt[lab] += 1
+        scan.append({"id": e.get("id"), "label": lab, "nHits": len(hits), "near": near})
 
     doc["meta"]["labeler"] = "tools/elements-label.py"
     doc["meta"]["labelRules"] = LABEL_DOC
@@ -119,10 +149,31 @@ def main():
     print("[labels]", dict(cnt), "· multi-track", multi, "/", len(els), "· subs", subtotal, "· null", cnt.get(None, 0))
     for k in LABEL_DOC:
         print("  %-10s %d" % (k, cnt.get(k, 0)))
+
+    sc = Counter()
+    for r in scan:
+        if r["nHits"] >= 2:
+            sc["text-block"] += 1
+        elif r["nHits"] == 1:
+            sc["text-line"] += 1
+        else:
+            sc["near:" + (r["near"][0]["why"] if r["near"] else "none")] += 1
+    print("[scan]", dict(sc))
     if not a.dry:
         with open(EL, "w", encoding="utf-8") as fh:
             json.dump(doc, fh, ensure_ascii=False)
         print("[out]", EL)
+        scan_doc = {
+            "meta": {"src": doc["meta"].get("src"), "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                     "thresholds": {"tovMin": TOV_MIN, "yovFrac": YOV_FRAC, "xovFrac": XOV_FRAC},
+                     "tracks": len(tracks)},
+            "summary": dict(sc),
+            "elements": scan,
+        }
+        os.makedirs(os.path.dirname(scan_out) or ".", exist_ok=True)
+        with open(scan_out, "w", encoding="utf-8") as fh:
+            json.dump(scan_doc, fh, ensure_ascii=False)
+        print("[scan out]", scan_out)
 
 
 if __name__ == "__main__":

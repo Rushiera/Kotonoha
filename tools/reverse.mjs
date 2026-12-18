@@ -350,29 +350,55 @@ function cutSpread(i) {
 const cutCand = [];
 for (let i = CUT_W + 1; i < N - CUT_W - 1; i++) if (cutS[i] > cutS[i - 1] && cutS[i] >= cutS[i + 1] && cutS[i] > 0.5) cutCand.push(i);
 cutCand.sort((a, b) => cutS[b] - cutS[a]);
+// ── 观测面②：切点链（cutS 全序列 + 每个候选的淘汰阶段 / 原因）──
+//    stage = 过了哪一步（cand → peak → thresh → merged → kept）· reason = 被哪条规则丢（nms / minS / ratio / merge / bj）
+const cutRec = new Map();
+for (const i of cutCand) cutRec.set(i, { f: i, tp: +(i / FPS).toFixed(3), t: +Math.max(0, i / FPS - CUT_EDGE).toFixed(3), s: +cutS[i].toFixed(2), stage: 'cand', reason: null });
 const cutTaken = new Uint8Array(N);
 const cutPeaks = [];
 for (const i of cutCand) {
-  if (cutTaken[i]) continue;
+  if (cutTaken[i]) { cutRec.get(i).reason = 'nms'; continue; }
   cutPeaks.push(i);
+  cutRec.get(i).stage = 'peak';
   for (let k = -CUT_NMS; k <= CUT_NMS; k++) { const j = i + k; if (j >= 0 && j < N) cutTaken[j] = 1; }
 }
 const bgOfCut = (i) => { const b = []; for (let k = -90; k <= 90; k++) { const j = i + k; if (Math.abs(k) > 20 && j >= 0 && j < N) b.push(cutS[j]); } b.sort((x, y) => x - y); return b.length ? b[b.length >> 1] : 0; };
 // 阈值 → 邻域去重（升序扫；相邻 < CUT_MERGE 秒取高分）
+const cutPass = [];
+for (const i of cutPeaks) {
+  const rec = cutRec.get(i);
+  const ratio = cutS[i] / Math.max(0.1, bgOfCut(i));
+  rec.ratio = +ratio.toFixed(1);
+  if (cutS[i] < CUT_MIN_S) { rec.reason = 'minS'; continue; }
+  if (ratio < CUT_MIN_RATIO) { rec.reason = 'ratio'; continue; }
+  rec.stage = 'thresh';
+  cutPass.push(i);
+}
+cutPass.sort((a, b) => a - b);
 const cutMerged = [];
-for (const i of cutPeaks.filter((j) => cutS[j] >= CUT_MIN_S && cutS[j] / Math.max(0.1, bgOfCut(j)) >= CUT_MIN_RATIO).sort((a, b) => a - b)) {
+for (const i of cutPass) {
+  const rec = cutRec.get(i);
   const last = cutMerged[cutMerged.length - 1];
-  if (last !== undefined && (i - last) / FPS <= CUT_MERGE) { if (cutS[i] > cutS[last]) cutMerged[cutMerged.length - 1] = i; }
-  else cutMerged.push(i);
+  if (last !== undefined && (i - last) / FPS <= CUT_MERGE) {
+    if (cutS[i] > cutS[last]) {
+      const lr = cutRec.get(last);
+      lr.stage = 'thresh'; lr.reason = 'merge'; lr.to = i;
+      rec.stage = 'merged';
+      cutMerged[cutMerged.length - 1] = i;
+    } else { rec.reason = 'merge'; rec.to = last; }
+  } else { rec.stage = 'merged'; cutMerged.push(i); }
 }
 // 亮像素阶跃：候选处 [i+6,i+14] 均值 − [i−14,i−6] 均值 > 阈值 → 文字 / kinetic 入场（非切点）
 const brightJump = (i) => { let a = 0, b = 0; for (let k = 6; k <= 14; k++) { a += brightN[Math.max(0, i - k)]; b += brightN[Math.min(N - 1, i + k)]; } return (b - a) / 9; };
 const cuts = [{ t: 0, peak: 0, ratio: 0, dur: 0, spread: 0, s6: 0, s12: 0, bj: 0, m4: 0 }];   // 片头：无前帧可比的边界
 for (const i of cutMerged) {
+  const rec = cutRec.get(i);
   const bj = brightJump(i);
   const sp = cutSpread(i);
-  if (bj > CUT_BRIGHT_JUMP && sp.s6 < CUT_BJ_S6) continue;
+  rec.bj = Math.round(bj); rec.s6 = sp.s6; rec.s12 = sp.s12;
+  if (bj > CUT_BRIGHT_JUMP && sp.s6 < CUT_BJ_S6) { rec.reason = 'bj'; continue; }
   const s = cutS[i], bm = bgOfCut(i), ratio = s / Math.max(0.1, bm);
+  rec.stage = 'kept'; rec.ratio = +ratio.toFixed(1);
   cuts.push({ t: +Math.max(0, i / FPS - CUT_EDGE).toFixed(3), peak: +s.toFixed(2), ratio: +ratio.toFixed(1), dur: 0, spread: sp.sm, s6: sp.s6, s12: sp.s12, bj: Math.round(bj), m4: +cutEdgeMask(i, 12).toFixed(2) });
 }
 cuts.sort((a, b) => a.t - b.t);
@@ -495,27 +521,48 @@ for (const tr of contentTracks) {
     zeroFrac: +med(zfs).toFixed(3), fill: +med(fills).toFixed(3), lo: !!tr.frames[0].lo,
   });
 }
+// ── 观测面③：文字轨链（normTracks 候选 → 被滤原因）──
+//    stage = 过了哪一步（norm → shape → text）· reason = 被哪条规则滤掉（hud / dur / h / asp / fillHi / fillLo / huge / loN / frag）
+const trackRecs = new Map();
+for (const t of normTracks) {
+  const w = t.x1 - t.x0, h = t.y1 - t.y0;
+  trackRecs.set(t, { tStart: t.tStart, tEnd: t.tEnd, dur: t.dur, x0: t.x0, y0: t.y0, x1: t.x1, y1: t.y1,
+    w, h, asp: +(w / Math.max(1, h)).toFixed(2), cls: t.cls, n: t.n, fill: t.fill, zeroFrac: t.zeroFrac, lo: t.lo,
+    stage: 'norm', reason: null });
+}
 // HUD 过滤：左上段标（y≤115 & x0≤400）与底部条/水印（y0≥980）→ 单独归类，不进文字轴指标
 const hudTracks = normTracks.filter((t) => (t.y1 <= 115 && t.x0 <= 400) || (t.y0 >= 980));
+for (const t of hudTracks) trackRecs.get(t).reason = 'hud';
 // 文字带形状 / 纹理过滤：高≥18（1080 坐标）· 宽高比 1.3–45 · 非稀疏点线（zeroFrac）· 非实心块（fill）
-let textTracks = normTracks.filter((t) => {
-  if (hudTracks.includes(t)) return false;
-  if (t.dur < DUR_MIN) return false;
+const textPass = [];
+for (const t of normTracks) {
+  const rec = trackRecs.get(t);
+  if (rec.reason) continue;
   const w = t.x1 - t.x0, h = t.y1 - t.y0;
-  if (h < H_MIN) return false;
   const asp = w / Math.max(1, h);
-  if (asp < ASP_MIN || asp > ASP_MAX) return false;
-  if (t.fill > FILL_MAX) return false;      // 实心块：方块光标
-  if (t.fill < FILL_MIN) return false;      // 稀疏点线 / 虚线
-  if (h > HUGE_H && t.zeroFrac > HUGE_ZF) return false;   // 巨块（lattice / 柱阵，非单行文字）；大字 slam 是密块（zeroFrac 小）
-  if (t.lo && t.n < LO_MIN_N) return false;   // 低阈值通道的瞬态光斑（短命 → 非文字）
-  return true;
-});
+  let why = null;
+  if (t.dur < DUR_MIN) why = 'dur';
+  else if (h < H_MIN) why = 'h';
+  else if (asp < ASP_MIN || asp > ASP_MAX) why = 'asp';
+  else if (t.fill > FILL_MAX) why = 'fillHi';      // 实心块：方块光标
+  else if (t.fill < FILL_MIN) why = 'fillLo';      // 稀疏点线 / 虚线
+  else if (h > HUGE_H && t.zeroFrac > HUGE_ZF) why = 'huge';   // 巨块（lattice / 柱阵，非单行文字）；大字 slam 是密块（zeroFrac 小）
+  else if (t.lo && t.n < LO_MIN_N) why = 'loN';   // 低阈值通道的瞬态光斑（短命 → 非文字）
+  if (why) { rec.reason = why; continue; }
+  rec.stage = 'shape';
+  textPass.push(t);
+}
 // 裂片过滤：短命（<1 s）且被另一个更大 track 同位置覆盖（时间重叠 ≥0.6·dur · n > 2× · x 重叠 >50%）→ 字形入场的裂片 / columns 竖条
-textTracks = textTracks.filter((x) => !(x.dur < 1.0 && textTracks.some((y) => y !== x
-  && Math.max(0, Math.min(x.tEnd, y.tEnd) - Math.max(x.tStart, y.tStart)) >= 0.6 * x.dur
-  && y.n > x.n * 2
-  && Math.max(0, Math.min(x.x1, y.x1) - Math.max(x.x0, y.x0)) > 0.5 * (x.x1 - x.x0))));
+const fragDropped = new Set();
+for (const x of textPass) {
+  if (x.dur < 1.0 && textPass.some((y) => y !== x
+    && Math.max(0, Math.min(x.tEnd, y.tEnd) - Math.max(x.tStart, y.tStart)) >= 0.6 * x.dur
+    && y.n > x.n * 2
+    && Math.max(0, Math.min(x.x1, y.x1) - Math.max(x.x0, y.x0)) > 0.5 * (x.x1 - x.x0))) fragDropped.add(x);
+}
+for (const x of fragDropped) trackRecs.get(x).reason = 'frag';
+const textTracks = textPass.filter((x) => !fragDropped.has(x));
+for (const x of textTracks) trackRecs.get(x).stage = 'text';
 
 // ════════════════════════════════════════════════════════════════
 // 3) 色板
@@ -683,6 +730,27 @@ const analysis = {
 };
 fs.writeFileSync(path.join(OUTDIR, 'analysis.json'), JSON.stringify(analysis));
 
+// ── 观测面落盘（cut-chain / text-chain）：中间量不进 analysis.json，同目录单放 ──
+const cutCandsOut = [...cutRec.values()].sort((a, b) => a.f - b.f);
+const cutChainDoc = {
+  meta: { src: path.relative(root, SRC).replace(/\\/g, '/'), fps: FPS, duration: DUR, frames: fIdx, generatedAt: new Date().toISOString(),
+    params: { cutW: CUT_W, cutNms: CUT_NMS, cutMinS: CUT_MIN_S, cutMinRatio: CUT_MIN_RATIO, cutMerge: CUT_MERGE, cutEdge: CUT_EDGE, cutBrightJump: CUT_BRIGHT_JUMP, cutBjS6: CUT_BJ_S6 } },
+  stages: { cands: cutCand.length, peaks: cutPeaks.length, thresh: cutPass.length, merged: cutMerged.length, kept: cuts.length - 1 },
+  reasons: Object.fromEntries(['nms', 'minS', 'ratio', 'merge', 'bj'].map((k) => [k, cutCandsOut.filter((c) => c.reason === k).length])),
+  cutS: Array.from(cutS).map((v) => +v.toFixed(2)),
+  cands: cutCandsOut,
+};
+fs.writeFileSync(path.join(OUTDIR, 'cut-chain.json'), JSON.stringify(cutChainDoc));
+const trackRecsOut = [...trackRecs.values()].sort((a, b) => a.tStart - b.tStart || a.x0 - b.x0);
+const textChainDoc = {
+  meta: { src: path.relative(root, SRC).replace(/\\/g, '/'), fps: FPS, duration: DUR, frames: fIdx, generatedAt: new Date().toISOString(),
+    params: { durMin: DUR_MIN, hMin: H_MIN, aspMin: ASP_MIN, aspMax: ASP_MAX, fillMin: FILL_MIN, fillMax: FILL_MAX, hugeH: HUGE_H, hugeZf: HUGE_ZF, loMinN: LO_MIN_N, loMaxH: LO_MAX_H } },
+  stages: { tracks: tracks.length, content: contentTracks.length, norm: normTracks.length, hud: hudTracks.length, shape: textPass.length, text: textTracks.length },
+  reasons: Object.fromEntries(['hud', 'dur', 'h', 'asp', 'fillHi', 'fillLo', 'huge', 'loN', 'frag'].map((k) => [k, trackRecsOut.filter((c) => c.reason === k).length])),
+  tracks: trackRecsOut,
+};
+fs.writeFileSync(path.join(OUTDIR, 'text-chain.json'), JSON.stringify(textChainDoc));
+
 // 报告（小）
 const lines = [];
 if (truth) {
@@ -736,8 +804,14 @@ lines.push('');
 lines.push('## 4 备注');
 lines.push(`- 阈值 / 形状过滤（320×180 分析；坐标 ×6 = 1920 归一化）：TH ${TH} · TH_LO ${TH_LO} · aspect ${ASP_MIN}–${ASP_MAX} · h≥${H_MIN} · fill ${FILL_MIN}–${FILL_MAX} · dur≥${DUR_MIN} · 亮跃升 bj>${CUT_BRIGHT_JUMP} 仅当 s6<${CUT_BJ_S6} 排除 · 谷 0.2×峰 · 拆轨 5 帧持续`);
 }
+lines.push('');
+lines.push('## 观测面（cut-chain.json · text-chain.json）');
+lines.push(`- 切点链：候选 ${cutCand.length} → 峰 ${cutPeaks.length} → 阈值 ${cutPass.length} → 去重 ${cutMerged.length} → 保留 ${cuts.length - 1} · 淘汰 ${JSON.stringify(cutChainDoc.reasons)}`);
+lines.push(`- 文字轨链：tracks ${tracks.length} → content ${contentTracks.length} → norm ${normTracks.length} → hud ${hudTracks.length} → shape ${textPass.length} → text ${textTracks.length} · 淘汰 ${JSON.stringify(textChainDoc.reasons)}`);
 fs.writeFileSync(path.join(OUTDIR, 'report.md'), lines.join('\n'));
 
+console.log('[chain] cut', `cand ${cutCand.length} → peak ${cutPeaks.length} → thresh ${cutPass.length} → merged ${cutMerged.length} → kept ${cuts.length - 1}`, JSON.stringify(cutChainDoc.reasons));
+console.log('[chain] text', `raw ${tracks.length} → content ${contentTracks.length} → norm ${normTracks.length} → hud ${hudTracks.length} → shape ${textPass.length} → text ${textTracks.length}`, JSON.stringify(textChainDoc.reasons));
 if (truth) {
 console.log('[cuts] detected', cuts.length, '· matched', cutMetrics.matched, '/', cutMetrics.truth,
   '· recall', cutMetrics.recall, '· precision', cutMetrics.precision,
