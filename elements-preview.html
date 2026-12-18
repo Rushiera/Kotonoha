@@ -163,7 +163,8 @@ function sync(t) {
   drawOverlay(t, actCache);
   drawTimeline(t);
   const lines = actCache.slice(0, 24).map((e) =>
-    `${e.id} ${e.tIn.toFixed(2)}–${e.tOut.toFixed(2)} (${e.dur.toFixed(2)}s) box ${e.box.join(',')} cells ${e.cells} nf ${e.nf} peak ${e.peak}`);
+    `${e.id} [${e.label ?? 'null'}] ${e.tIn.toFixed(2)}–${e.tOut.toFixed(2)} (${e.dur.toFixed(2)}s) box ${e.box.join(',')} cells ${e.cells} nf ${e.nf} peak ${e.peak}`
+    + `${e.grain ? ' · ' + e.grain : ''}${e.sub ? ' sub=' + e.sub.length : ''}${e.labelBy ? ' · ' + e.labelBy : ''}`);
   if (actCache.length > 24) lines.push(`… +${actCache.length - 24} 条`);
   if (!lines.length) lines.push('（此刻无活动元素）');
   listEl.textContent = lines.join('\n');
