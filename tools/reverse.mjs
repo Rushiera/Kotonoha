@@ -52,6 +52,16 @@ const AW = 320, AH = 180, FRAME_BYTES = AW * AH * 3;
 const TH = Number(arg('th', 88)); // 文字亮像素 luma 阈值（默认 88 = selftalk 标定：80 吃 lattice → 13 误报；88 → 5）；换片 --th 重标
 const ROW_MIN = 4;   // 一「行亮带」至少该行有这么多亮像素
 const TH_LO = Number(arg('th-lo', 60)); // 小字低阈值通道（默认 60 = selftalk 标定）；换片 --th-lo 重标
+// 文字带形状阈值（默认 = selftalk 标定；换片重标走这些入口，改默认不变）
+const DUR_MIN = Number(arg('dur-min', 0.2));
+const H_MIN = Number(arg('h-min', 18));
+const ASP_MIN = Number(arg('asp-min', 1.3));
+const ASP_MAX = Number(arg('asp-max', 45));
+const FILL_MIN = Number(arg('fill-min', 0.05));
+const FILL_MAX = Number(arg('fill-max', 0.85));
+const HUGE_H = Number(arg('huge-h', 150));
+const HUGE_ZF = Number(arg('huge-zf', 0.4));
+const LO_MIN_N = Number(arg('lo-min-n', 15));
 const LO_MAX_H = 12; // 低阈值通道只收小字带（h ≤ 12 @320x180）
 const GW = 16, GH = 9, GC = GW * GH, GD = GC * 4;
 let gridSig;
@@ -302,6 +312,7 @@ const CUT_MIN_RATIO = 2;      // 相对局部基线（±90 帧中位，去 ±20 
 const CUT_MERGE = 0.95;       // 邻域去重窗口（秒）
 const CUT_EDGE = 0.20;        // 峰 → 边界偏移（秒）
 const CUT_BRIGHT_JUMP = 1000; // 亮像素均值跃升阈值（文字 / kinetic 入场排除）
+const CUT_BJ_S6 = Number(arg('bj-s6', 0.2)); // 亮像素跃升例外：变色格占比 s6 ≥ 此值 → 整屏变化（切点），不按文字入场排除（默认 .2；=1 关掉例外）
 function cutEdge(i) {
   const a = (i - CUT_W) * GD, b = (i + CUT_W) * GD;
   let s = 0;
@@ -359,9 +370,9 @@ const brightJump = (i) => { let a = 0, b = 0; for (let k = 6; k <= 14; k++) { a 
 const cuts = [{ t: 0, peak: 0, ratio: 0, dur: 0, spread: 0, s6: 0, s12: 0, bj: 0, m4: 0 }];   // 片头：无前帧可比的边界
 for (const i of cutMerged) {
   const bj = brightJump(i);
-  if (bj > CUT_BRIGHT_JUMP) continue;
-  const s = cutS[i], bm = bgOfCut(i), ratio = s / Math.max(0.1, bm);
   const sp = cutSpread(i);
+  if (bj > CUT_BRIGHT_JUMP && sp.s6 < CUT_BJ_S6) continue;
+  const s = cutS[i], bm = bgOfCut(i), ratio = s / Math.max(0.1, bm);
   cuts.push({ t: +Math.max(0, i / FPS - CUT_EDGE).toFixed(3), peak: +s.toFixed(2), ratio: +ratio.toFixed(1), dur: 0, spread: sp.sm, s6: sp.s6, s12: sp.s12, bj: Math.round(bj), m4: +cutEdgeMask(i, 12).toFixed(2) });
 }
 cuts.sort((a, b) => a.t - b.t);
@@ -489,15 +500,15 @@ const hudTracks = normTracks.filter((t) => (t.y1 <= 115 && t.x0 <= 400) || (t.y0
 // 文字带形状 / 纹理过滤：高≥18（1080 坐标）· 宽高比 1.3–45 · 非稀疏点线（zeroFrac）· 非实心块（fill）
 let textTracks = normTracks.filter((t) => {
   if (hudTracks.includes(t)) return false;
-  if (t.dur < 0.2) return false;
+  if (t.dur < DUR_MIN) return false;
   const w = t.x1 - t.x0, h = t.y1 - t.y0;
-  if (h < 18) return false;
+  if (h < H_MIN) return false;
   const asp = w / Math.max(1, h);
-  if (asp < 1.3 || asp > 45) return false;
-  if (t.fill > 0.85) return false;      // 实心块：方块光标
-  if (t.fill < 0.05) return false;      // 稀疏点线 / 虚线
-  if (h > 150 && t.zeroFrac > 0.4) return false;   // 巨块（lattice / 柱阵，非单行文字）；大字 slam 是密块（zeroFrac 小）
-  if (t.lo && t.n < 15) return false;   // 低阈值通道的瞬态光斑（短命 → 非文字）
+  if (asp < ASP_MIN || asp > ASP_MAX) return false;
+  if (t.fill > FILL_MAX) return false;      // 实心块：方块光标
+  if (t.fill < FILL_MIN) return false;      // 稀疏点线 / 虚线
+  if (h > HUGE_H && t.zeroFrac > HUGE_ZF) return false;   // 巨块（lattice / 柱阵，非单行文字）；大字 slam 是密块（zeroFrac 小）
+  if (t.lo && t.n < LO_MIN_N) return false;   // 低阈值通道的瞬态光斑（短命 → 非文字）
   return true;
 });
 // 裂片过滤：短命（<1 s）且被另一个更大 track 同位置覆盖（时间重叠 ≥0.6·dur · n > 2× · x 重叠 >50%）→ 字形入场的裂片 / columns 竖条
@@ -723,7 +734,7 @@ lines.push('## 3 色板（实测）');
 lines.push(`- ground rgb(${measured.ground.map(Math.round).join(',')}) · ink rgb(${measured.ink.map(Math.round).join(',')}) · accent rgb(${measured.accent.map(Math.round).join(',')}) · err rgb(${measured.err.map(Math.round).join(',')})`);
 lines.push('');
 lines.push('## 4 备注');
-lines.push('- 阈值 / 形状过滤沿用 selftalk 标定的参数（320×180 分析；坐标 ×6 = 1920 归一化）：TH 88 · TH_LO 60 · aspect 1.3–45 · h≥18 · fill .05–.85 · 谷 0.2×峰 · 拆轨 5 帧持续');
+lines.push(`- 阈值 / 形状过滤（320×180 分析；坐标 ×6 = 1920 归一化）：TH ${TH} · TH_LO ${TH_LO} · aspect ${ASP_MIN}–${ASP_MAX} · h≥${H_MIN} · fill ${FILL_MIN}–${FILL_MAX} · dur≥${DUR_MIN} · 亮跃升 bj>${CUT_BRIGHT_JUMP} 仅当 s6<${CUT_BJ_S6} 排除 · 谷 0.2×峰 · 拆轨 5 帧持续`);
 }
 fs.writeFileSync(path.join(OUTDIR, 'report.md'), lines.join('\n'));
 

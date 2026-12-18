@@ -8,6 +8,7 @@
 读：out/reverse_rea/elements.json · out/reverse_rea/REA.mp4
 用法（cwd = Kotonoha）：py-run tools/elements-label-check.py
 """
+import argparse
 import json
 import os
 import random
@@ -28,14 +29,18 @@ SC = 1920 // AW  # 6
 by = {}
 for e in els:
     by.setdefault(e["label"], []).append(e)
-random.seed(7)
+ap = argparse.ArgumentParser()
+ap.add_argument("--per", type=int, default=24, help="每类抽样数（默认 24 = 原口径；0 = 全量）")
+ap.add_argument("--seed", type=int, default=7)
+aa = ap.parse_args()
+random.seed(aa.seed)
 samples = {}
 for lab, arr in by.items():
     if lab is None:
         continue
     arr2 = list(arr)
     random.shuffle(arr2)
-    samples[lab] = arr2[:24]
+    samples[lab] = arr2 if aa.per <= 0 else arr2[:aa.per]
 
 need = set()
 for lab, arr in samples.items():
