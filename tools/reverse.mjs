@@ -49,9 +49,9 @@ const LIGHT = probeLight(SRC);
 console.log(`[polarity] ${LIGHT ? 'light-bg (invert luma)' : 'dark-bg'} · mean luma probe`);
 
 const AW = 320, AH = 180, FRAME_BYTES = AW * AH * 3;
-const TH = 88;       // 文字亮像素 luma 阈值（实测：80 会吃进 lattice 横排 → 13 条误报；88 时 5 条误报）
+const TH = Number(arg('th', 88)); // 文字亮像素 luma 阈值（默认 88 = selftalk 标定：80 吃 lattice → 13 误报；88 → 5）；换片 --th 重标
 const ROW_MIN = 4;   // 一「行亮带」至少该行有这么多亮像素
-const TH_LO = 60;    // 小字低阈值通道（40px 灰字 maxLuma ~104：TH88 下只剩 ~10 px，起不了带）
+const TH_LO = Number(arg('th-lo', 60)); // 小字低阈值通道（默认 60 = selftalk 标定）；换片 --th-lo 重标
 const LO_MAX_H = 12; // 低阈值通道只收小字带（h ≤ 12 @320x180）
 const GW = 16, GH = 9, GC = GW * GH, GD = GC * 4;
 let gridSig;
