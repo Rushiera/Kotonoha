@@ -1,10 +1,10 @@
-// act5.js — 「Kotonoha 宣传片」v2 · 段 11–13：渲染墙 / 质检 / 终点（106–120 s）
+// act5.js — 「Kotonoha 宣传片」v2.1 · 段 11–12：渲染墙 / 质检（106–115 s）· 段 15：终点（130–135 s）
 import { K } from '../../engine/kit.js';
 import { chrome, rawText, corners, MONO } from './util.js';
 
 export const S11 = { id: 's11', n: 11, name: '渲染墙', start: 106, end: 110 };
 export const S12 = { id: 's12', n: 12, name: '质检', start: 110, end: 115 };
-export const S13 = { id: 's13', n: 13, name: '终点', start: 115, end: 120 };
+export const S13 = { id: 's13', n: 15, name: '终点', start: 130, end: 135 };
 
 const { clamp, lerp, prog, easeOutCubic, easeInOutCubic, hash1, alpha } = K;
 
@@ -73,7 +73,7 @@ export function buildS11(env, t0 = 106) {
           ctx.fillRect(bx + tw - 90, by + th - 12, 80 * pr, 4);
           ctx.restore();
         }
-        rawText(ctx, `13 段 × 4 窗口`, W / 2, 180, { fonts: fm, size: 42, weight: 700, color: alpha(p.accent, 0.9) });
+        rawText(ctx, `15 段 × 4 窗口`, W / 2, 180, { fonts: fm, size: 42, weight: 700, color: alpha(p.accent, 0.9) });
         K.textFlow(ctx, '一起渲，再拼起来。', W / 2, 140, t, 0.4, 3.8, { fonts: f, size: 52, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.5, dOut: 0.3 });
         chrome(ctx, gt, cfg, W, H);
       },
@@ -92,6 +92,7 @@ export function buildS12(env, t0 = 110) {
   const ROWS = [
     ['check.mjs', '0 notes'],
     ['pick-selftest', '15 / 15'],
+    ['pack-demo', '34 / 34'],
     ['three-selftest', '15 / 15'],
     ['smoke', '12 / 12'],
   ];
@@ -128,21 +129,22 @@ export function buildS12(env, t0 = 110) {
   return K.shiftShots(local, t0);
 }
 
-// ── 段 13 · 终点（115–120）──────────────────────────────────────
-export function buildS13(env, t0 = 115) {
+// ── 段 15 · 终点（130–135）──────────────────────────────────────
+export function buildS13(env, t0 = 130) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
   const fm = MONO;
   const e = { W, H, cfg };
+  const TOT = (cfg.timeline && cfg.timeline.duration) || 135;
 
   const local = [
     K.shot({
       id: 'p13-end', start: 0, end: 5.0, fadeIn: 0.25, fadeOut: 0.6,
       draw(ctx, t) {
         const gt = t0 + t;
-        // 0–1.9：t 走到 120.000 停住
+        // 0–1.9：t 走到总长停住
         if (t < 2.0) {
-          rawText(ctx, `t = ${Math.min(120, gt).toFixed(3)}`, W / 2, 500, { fonts: fm, size: 170, weight: 700, color: p.ink });
+          rawText(ctx, `t = ${Math.min(TOT, gt).toFixed(3)}`, W / 2, 500, { fonts: fm, size: 170, weight: 700, color: p.ink });
           rawText(ctx, '到站。', W / 2, 640, { fonts: f, size: 60, weight: 600, color: alpha(p.ink, 0.8) });
         }
         // 2.0 起：标题

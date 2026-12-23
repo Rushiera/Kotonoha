@@ -19,11 +19,12 @@ export function rawText(ctx, str, x, y, { fonts, size = 40, weight = 500, color 
   ctx.__pick = prev;
 }
 
-// chrome：上读数（t = 全局秒；Kotonoha 右上）+ 顶部细线 + 底部 120 秒刻度尺。
+// chrome：上读数（t = 全局秒；Kotonoha 右上）+ 顶部细线 + 底部总长刻度尺（总长取自 config.timeline.duration）。
 // 'Kotonoha' 走 text()（pick record）——pick-selftest 的标题锚点就是它。
 export function chrome(ctx, gt, cfg, W, H, o = {}) {
   const p = cfg.palette;
   const a = o.a ?? 1;
+  const total = Math.max(1, (cfg.timeline && cfg.timeline.duration) || 120);
   ctx.save();
   ctx.fillStyle = K.alpha(p.ink, 0.12 * a);
   ctx.fillRect(56, 98, W - 112, 1.5);
@@ -36,14 +37,15 @@ export function chrome(ctx, gt, cfg, W, H, o = {}) {
   ctx.strokeStyle = K.alpha(p.ink, 0.2 * a);
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  for (let i = 0; i <= 120; i++) {
-    const x = x0 + ((x1 - x0) * i) / 120;
+  const ticks = Math.round(total);
+  for (let i = 0; i <= ticks; i++) {
+    const x = x0 + ((x1 - x0) * i) / ticks;
     const hh = i % 5 === 0 ? 13 : 5;
     ctx.moveTo(x, y); ctx.lineTo(x, y - hh);
   }
   ctx.stroke();
   ctx.fillStyle = K.alpha(p.accent, 0.9 * a);
-  ctx.fillRect(x0, y - 3, (x1 - x0) * K.clamp(gt / 120), 3);
+  ctx.fillRect(x0, y - 3, (x1 - x0) * K.clamp(gt / total), 3);
   ctx.restore();
   rawText(ctx, `f${String(Math.round(gt * 30)).padStart(5, '0')}`, x1, y - 28, { fonts: MONO, size: 22, weight: 500, color: K.alpha(p.ink, 0.5 * a), align: 'right' });
 }

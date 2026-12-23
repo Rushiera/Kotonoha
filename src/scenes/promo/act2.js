@@ -14,7 +14,8 @@ export function buildS4(env, t0 = 27) {
   const fm = MONO;
   const e = { W, H, cfg };
 
-  const SEQ = [0.0, 112.4, 33.7, 88.1, 17.5, 65.3, 98.2, 44.0, 7.8, 120.0];
+  const TOT = (cfg.timeline && cfg.timeline.duration) || 120;
+  const SEQ = [0.0, 112.4, 33.7, 88.1, 17.5, 65.3, 98.2, 44.0, 7.8, 129.6];
 
   const local = [
     K.shot({
@@ -34,10 +35,10 @@ export function buildS4(env, t0 = 27) {
           const x = x0 + ((x1 - x0) * k) / 12;
           ctx.beginPath();
           ctx.moveTo(x, y); ctx.lineTo(x, y + (k % 2 ? 10 : 18)); ctx.stroke();
-          rawText(ctx, `${k * 10}`, x, y + 50, { fonts: fm, size: 26, weight: 500, color: alpha(p.ink, 0.45) });
+          rawText(ctx, `${Math.round((k * TOT) / 12)}`, x, y + 50, { fonts: fm, size: 26, weight: 500, color: alpha(p.ink, 0.45) });
         }
         // 光标竖线
-        const cx = x0 + ((x1 - x0) * tv) / 120;
+        const cx = x0 + ((x1 - x0) * tv) / TOT;
         ctx.strokeStyle = p.accent;
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -127,13 +128,13 @@ export function buildS5(env, t0 = 37) {
 
   const defs = [
     ['tunnel', 0.0, 2.4, (ctx, t) => { K.pack('tunnel', ctx, t, e, { x: 0.64, y: 0.5 }); }],
-    ['swarm', 2.4, 4.8, (ctx, t) => { K.pack('swarm', ctx, t, e, { x: 0.62, y: 0.5 }); }],
-    ['rays', 4.8, 7.2, (ctx, t) => { K.pack('rays', ctx, t, e, { x: 0.62, y: 0.5 }); }],
-    ['hex', 7.2, 9.6, (ctx, t) => { K.pack('hex', ctx, t, e, { x: 0.62, y: 0.5 }); }],
-    ['rain', 9.6, 12.0, (ctx, t) => { K.pack('rain', ctx, t, e, {}); K.pack('scanbar', ctx, t, e, {}); }],
-    ['flare', 12.0, 14.4, (ctx, t) => { K.pack('flare', ctx, t, e, { x: 0.62, y: 0.5 }); K.pack('spot', ctx, t, e, { x: 0.62, d: 0.5 }); }],
-    ['shards', 14.4, 16.7, (ctx, t) => { K.pack('shards', ctx, t, e, {}); }],
-    ['arcs', 16.7, 19.0, (ctx, t) => { K.pack('arcs', ctx, t, e, { x: 0.62, y: 0.5 }); K.pack('spiral', ctx, t, e, { x: 0.62, y: 0.5 }); }],
+    ['eclipse', 2.4, 4.8, (ctx, t) => { K.pack('eclipse', ctx, t, e, { x: 0.62, y: 0.5 }); }],
+    ['helix', 4.8, 7.2, (ctx, t) => { K.pack('helix', ctx, t, e, { x: 0.62, y: 0.5 }); }],
+    ['lissajous', 7.2, 9.6, (ctx, t) => { K.pack('lissajous', ctx, t, e, { x: 0.62, y: 0.5 }); }],
+    ['radar', 9.6, 12.0, (ctx, t) => { K.pack('radar', ctx, t, e, { x: 0.62, y: 0.5 }); }],
+    ['pulsar', 12.0, 14.4, (ctx, t) => { K.pack('pulsar', ctx, t, e, { x: 0.62, y: 0.5 }); }],
+    ['vortex', 14.4, 16.7, (ctx, t) => { K.pack('vortex', ctx, t, e, { x: 0.62, y: 0.5 }); }],
+    ['magnet', 16.7, 19.0, (ctx, t) => { K.pack('magnet', ctx, t, e, { x: 0.62, y: 0.5 }); }],
   ];
 
   const local = defs.map(([word, a, b, drawPacks], i) => K.shot({
@@ -146,7 +147,7 @@ export function buildS5(env, t0 = 37) {
       rawText(ctx, `${String(i + 1).padStart(2, '0')} / 08`, 104, 113, { fonts: fm, size: 28, weight: 600, color: alpha(p.ink, 0.5), align: 'left' });
       rawText(ctx, 'pack', 104, 660, { fonts: fm, size: 30, weight: 500, color: alpha(p.accent, 0.8), align: 'left' });
       if (i === defs.length - 1) {
-        K.textFlow(ctx, '37 个词。九类。一行调用。', W / 2, 1000, t, a + 0.5, b - 0.1, { fonts: f, size: 50, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 16, dIn: 0.3, dOut: 0.2 });
+        K.textFlow(ctx, '71 个词。八域。一行调用。', W / 2, 1000, t, a + 0.5, b - 0.1, { fonts: f, size: 50, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 16, dIn: 0.3, dOut: 0.2 });
       }
     },
   }));

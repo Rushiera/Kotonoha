@@ -1,5 +1,5 @@
 // act1.js — 「Kotonoha 宣传片」v2 · 段 1–3：t / 函数 / 一行（0–27 s）
-// v2 叙事：t 是主角（一个数字，从 0 走到 120）。
+// v2 叙事：t 是主角（一个数字，从 0 走到 135）。
 import { K } from '../../engine/kit.js';
 import { chrome, rawText, MONO } from './util.js';
 
