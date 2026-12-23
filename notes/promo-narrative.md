@@ -1,6 +1,7 @@
 ﻿# Kotonoha 宣传片 — 叙事（2026-12-23）
 
 > 起因：Rushiera「我想做一个 kotonoha 的宣传视频」→ 拍板：**2 分钟 · 多填内容段**。
+> ⚠ **已被 v2 取代**（2026-12-23 · 她四条批评后重做）→ 现行叙事 + 分镜 + 查重对照：`notes/promo-v2-storyboard.md`；本件留作 v1 对照。
 > 状态：**叙事稿（待过稿）**——过稿后进分镜 / 写码。
 > 形制：`design-shape.md` v3（每帧 = 片内时间 t 的纯函数）。
 > 现行片「Majordomo 自述」v3 不动（selftalk 保留）——本片是新片 → `src/scenes/promo/`。

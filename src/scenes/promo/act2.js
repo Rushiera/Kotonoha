@@ -1,79 +1,154 @@
-// act2.js — 「Kotonoha 宣传片」· 段 5：37 pack 九类（36–54 s · 9 镜快切）
+// act2.js — 「Kotonoha 宣传片」v2 · 段 4–5：任意 t / 词（27–56 s）
 import { K } from '../../engine/kit.js';
-import { fgLayer, MONO } from './util.js';
+import { chrome, rawText, MONO } from './util.js';
 
-export const S5 = { id: 's5', n: 5, name: '37 pack', start: 36, end: 54 };
+export const S4 = { id: 's4', n: 4, name: '任意 t', start: 27, end: 37 };
+export const S5 = { id: 's5', n: 5, name: '词', start: 37, end: 56 };
 
-const { alpha } = K;
-const SEG_COUNT = 13;
-const hudOf = (s) => ({ seg: s.n, segCount: SEG_COUNT, name: s.name, total: s.end - s.start });
+const { clamp, lerp, prog, easeOutCubic, easeInOutCubic, hash1, alpha } = K;
 
-export function buildS5(env, t0 = 0) {
+// ── 段 4 · 任意 t（27–37）────────────────────────────────────────
+export function buildS4(env, t0 = 27) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
+  const fm = MONO;
   const e = { W, H, cfg };
-  const hud = hudOf(S5);
 
-  const cat = (id, a, b, label, names, drawPacks, fade = {}) => K.shot({
-    id, start: a, end: b, fadeIn: fade.fadeIn ?? 0.28, fadeOut: fade.fadeOut ?? 0.28,
-    draw(ctx, t) {
-      const d = 0.8;
-      drawPacks(ctx, t);
-      K.textFlow(ctx, '37 个 2D pack · 九类', 960, 104, t, a, b, { fonts: f, size: 40, weight: 500, color: alpha(p.ink, 0.55), align: 'center', inDir: 'up', outDir: 'up', dist: 14, dIn: 0.3, dOut: 0.25 });
-      K.textFlow(ctx, label, 120, 400, t, a + 0.12, b - 0.05, { fonts: f, size: 116, weight: 700, color: p.ink, align: 'left', inDir: 'left', outDir: 'left', dist: 26, dIn: 0.3, dOut: 0.2 });
-      K.textFlow(ctx, names, 124, 476, t, a + 0.2, b - 0.05, { fonts: f, size: 36, weight: 400, color: alpha(p.ink, 0.7), align: 'left', inDir: 'left', outDir: 'left', dist: 18, dIn: 0.3, dOut: 0.2 });
-      fgLayer(K, ctx, t, W, H, d);
-      K.hud(ctx, t, cfg, W, H, hud);
-    },
-  });
+  const SEQ = [0.0, 112.4, 33.7, 88.1, 17.5, 65.3, 98.2, 44.0, 7.8, 120.0];
 
   const local = [
-    cat('p5-env', 0, 2.4, '环境 · 4', 'sea · stars · grid · dust', (ctx, t) => {
-      K.pack('sea', ctx, t, e, { d: 0.8 });
-      K.pack('dust', ctx, t, e, { d: 0.6 });
+    K.shot({
+      id: 'p4-seek', start: 0, end: 5.0, fadeIn: 0.3, fadeOut: 0.3,
+      draw(ctx, t) {
+        const gt = t0 + t;
+        const i = Math.floor(t / 0.5) % SEQ.length;
+        const tv = SEQ[i];
+        // 时间轴
+        const x0 = 200, x1 = 1720, y = 760;
+        ctx.save();
+        ctx.strokeStyle = alpha(p.ink, 0.3);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+        for (let k = 0; k <= 12; k++) {
+          const x = x0 + ((x1 - x0) * k) / 12;
+          ctx.beginPath();
+          ctx.moveTo(x, y); ctx.lineTo(x, y + (k % 2 ? 10 : 18)); ctx.stroke();
+          rawText(ctx, `${k * 10}`, x, y + 50, { fonts: fm, size: 26, weight: 500, color: alpha(p.ink, 0.45) });
+        }
+        // 光标竖线
+        const cx = x0 + ((x1 - x0) * tv) / 120;
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx, y - 30); ctx.lineTo(cx, y + 26); ctx.stroke();
+        ctx.fillStyle = p.accent;
+        ctx.beginPath();
+        ctx.moveTo(cx - 14, y - 44); ctx.lineTo(cx + 14, y - 44); ctx.lineTo(cx, y - 22); ctx.closePath();
+        ctx.fill();
+        // 走过的覆盖条
+        ctx.fillStyle = alpha(p.accent, 0.4);
+        ctx.fillRect(x0, y - 3, cx - x0, 3);
+        ctx.restore();
+
+        rawText(ctx, `t = ${tv.toFixed(1)}`, W / 2, 470, { fonts: fm, size: 170, weight: 700, color: p.ink });
+        rawText(ctx, `frame ${String(Math.round(tv * 30)).padStart(5, '0')}`, W / 2, 590, { fonts: fm, size: 46, weight: 500, color: alpha(p.ink, 0.62) });
+        K.textFlow(ctx, '倒着放。跳着放。', W / 2, 180, t, 0.4, 4.6, { fonts: f, size: 58, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
+        chrome(ctx, gt, cfg, W, H);
+      },
     }),
-    cat('p5-line', 2.4, 4.3, '线 · 4', 'wave · pulse · crack · ladder', (ctx, t) => {
-      K.pack('wave', ctx, t, e, { y: 0.42, n: 3, amp: 54, d: 0.8 });
-      K.pack('pulse', ctx, t, e, { y: 0.62, d: 0.8 });
-      K.pack('ladder', ctx, t, e, { d: 0.8 });
-    }),
-    cat('p5-shape', 4.3, 6.2, '形 · 4', 'hex · columns · shards · frame', (ctx, t) => {
-      K.pack('hex', ctx, t, e, { x: 0.5, y: 0.5, d: 0.8 });
-      K.pack('shards', ctx, t, e, { d: 0.8 });
-      K.pack('frame', ctx, t, e, { x: 0.5, y: 0.5 });
-    }),
-    cat('p5-orbit', 6.2, 8.6, '光轨 · 6', 'orbit · rays · ripple · scanbar · rain · veil', (ctx, t) => {
-      K.pack('orbit', ctx, t, e, { d: 0.8 });
-      K.pack('rays', ctx, t, e, { d: 0.8 });
-      K.pack('ripple', ctx, t, e, { d: 0.8 });
-      K.pack('rain', ctx, t, e, { d: 0.6 });
-    }),
-    cat('p5-beam', 8.6, 10.8, '光 / 事件 · 5', 'beam · burst · blade · sweep · rings', (ctx, t) => {
-      K.pack('beam', ctx, t, e, { x: 0.35, d: 0.8 });
-      K.pack('rings', ctx, t, e, { x: 0.35, y: 0.45, n: 3 });
-      K.pack('blade', ctx, t, e, { at: 9.2, dur: 1.0 });
-      K.pack('sweep', ctx, t, e, { at: 9.7, dur: 1.0 });
-    }),
-    cat('p5-particle', 10.8, 12.7, '粒子 · 3', 'swarm · sparks · bokeh', (ctx, t) => {
-      K.pack('swarm', ctx, t, e, { d: 0.8 });
-      K.pack('sparks', ctx, t, e, { d: 0.8 });
-      K.pack('bokeh', ctx, t, e, { d: 0.8 });
-    }),
-    cat('p5-geom', 12.7, 15.0, '几何 · 7', 'tunnel · chevrons · spiral · arcs · crosses · eq · dotfloor', (ctx, t) => {
-      K.pack('tunnel', ctx, t, e, { x: 0.5, y: 0.45 });
-      K.pack('spiral', ctx, t, e, { x: 0.5, y: 0.45 });
-      K.pack('chevrons', ctx, t, e, {});
-      K.pack('arcs', ctx, t, e, {});
-    }),
-    cat('p5-light', 15.0, 16.6, '光 · 2', 'flare · spot', (ctx, t) => {
-      K.pack('flare', ctx, t, e, { a: 0.45 });
-      K.pack('spot', ctx, t, e, { d: 0.5, w: 240 });
-    }, { fadeIn: 0.5, fadeOut: 0.4 }),
-    cat('p5-tex', 16.6, 18.0, '纹理 + 事件 · 2', 'stripes · slash', (ctx, t) => {
-      K.pack('stripes', ctx, t, e, {});
-      K.pack('slash', ctx, t, e, { at: 17.0, dur: 0.5 });
-      K.textFlow(ctx, '一行调用，铺满整屏。', 960, 1000, t, 17.0, 17.9, { fonts: f, size: 50, weight: 600, color: p.accent, align: 'center', inDir: 'up', outDir: 'up', dist: 16, dIn: 0.3, dOut: 0.2 });
+    K.shot({
+      id: 'p4-wins', start: 5.0, end: 10.0, fadeIn: 0.3, fadeOut: 0.4,
+      draw(ctx, t) {
+        const gt = t0 + t;
+        const tt = [12.5, 63.0, 108.7];
+        const xs = [150, 690, 1230];
+        for (let k = 0; k < 3; k++) {
+          const bx = xs[k], bw = 480, by = 300, bh = 360;
+          ctx.save();
+          ctx.strokeStyle = alpha(p.ink, 0.32);
+          ctx.lineWidth = 2;
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.beginPath(); ctx.rect(bx + 2, by + 2, bw - 4, bh - 4); ctx.clip();
+          const cx = bx + bw / 2, cy = by + bh / 2;
+          const tv = tt[k];
+          if (k === 0) {
+            // 环 + 指针（该 t 的静态帧）
+            const r = 70 + 34 * Math.sin(tv * 1.3);
+            ctx.strokeStyle = alpha(p.accent, 0.85);
+            ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = alpha(p.ink, 0.8);
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(tv * 0.9) * r, cy + Math.sin(tv * 0.9) * r);
+            ctx.stroke();
+          } else if (k === 1) {
+            // 柱
+            ctx.fillStyle = alpha(p.accent, 0.7);
+            for (let i = 0; i < 18; i++) {
+              const hh = 20 + 160 * Math.abs(Math.sin(tv * 0.7 + i * 0.62));
+              ctx.fillRect(bx + 30 + i * 24, by + bh - 40 - hh, 14, hh);
+            }
+          } else {
+            // 点阵
+            ctx.fillStyle = alpha(p.ink, 0.75);
+            ctx.beginPath();
+            for (let i = 0; i < 90; i++) {
+              const sd = i * 3.71 + 1.3;
+              const px = bx + 30 + hash1(sd) * (bw - 60);
+              const py = by + 30 + (hash1(sd + 2) * (bh - 60) + (tv * 12)) % (bh - 60);
+              ctx.rect(px, py, 6, 6);
+            }
+            ctx.fill();
+          }
+          // 扫描线（用本地 t —— 让这格在动）
+          const sy = by + ((t * 0.55 + k * 0.3) % 1) * bh;
+          ctx.fillStyle = alpha(p.accent, 0.22);
+          ctx.fillRect(bx, sy, bw, 3);
+          ctx.restore();
+          rawText(ctx, `t = ${tv.toFixed(1)}`, bx + 16, by - 14, { fonts: fm, size: 30, weight: 600, color: p.accent, align: 'left' });
+        }
+        K.textFlow(ctx, '任意 seek · 任意并发', W / 2, 180, t, 5.3, 7.6, { fonts: f, size: 58, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
+        K.textFlow(ctx, '同一帧，永远是同一帧。', W / 2, 840, t, 7.7, 9.7, { fonts: f, size: 58, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
+        chrome(ctx, gt, cfg, W, H);
+      },
     }),
   ];
+  return K.shiftShots(local, t0);
+}
+
+// ── 段 5 · 词（37–56）─────────────────────────────────────────────
+export function buildS5(env, t0 = 37) {
+  const { cfg, W, H } = env;
+  const p = cfg.palette, f = cfg.fonts;
+  const fm = MONO;
+  const e = { W, H, cfg };
+
+  const defs = [
+    ['tunnel', 0.0, 2.4, (ctx, t) => { K.pack('tunnel', ctx, t, e, { x: 0.64, y: 0.5 }); }],
+    ['swarm', 2.4, 4.8, (ctx, t) => { K.pack('swarm', ctx, t, e, { x: 0.62, y: 0.5 }); }],
+    ['rays', 4.8, 7.2, (ctx, t) => { K.pack('rays', ctx, t, e, { x: 0.62, y: 0.5 }); }],
+    ['hex', 7.2, 9.6, (ctx, t) => { K.pack('hex', ctx, t, e, { x: 0.62, y: 0.5 }); }],
+    ['rain', 9.6, 12.0, (ctx, t) => { K.pack('rain', ctx, t, e, {}); K.pack('scanbar', ctx, t, e, {}); }],
+    ['flare', 12.0, 14.4, (ctx, t) => { K.pack('flare', ctx, t, e, { x: 0.62, y: 0.5 }); K.pack('spot', ctx, t, e, { x: 0.62, d: 0.5 }); }],
+    ['shards', 14.4, 16.7, (ctx, t) => { K.pack('shards', ctx, t, e, {}); }],
+    ['arcs', 16.7, 19.0, (ctx, t) => { K.pack('arcs', ctx, t, e, { x: 0.62, y: 0.5 }); K.pack('spiral', ctx, t, e, { x: 0.62, y: 0.5 }); }],
+  ];
+
+  const local = defs.map(([word, a, b, drawPacks], i) => K.shot({
+    id: `p5-${word}`, start: a, end: b, fadeIn: 0.22, fadeOut: 0.22,
+    draw(ctx, t) {
+      drawPacks(ctx, t);
+      // 大词（左）
+      K.textFade(ctx, word, 110, 600, t, a + 0.12, b - 0.06, { fonts: fm, size: 148, weight: 700, color: p.ink, align: 'left', dIn: 0.22, dOut: 0.18 });
+      // 编号（原始读数）
+      rawText(ctx, `${String(i + 1).padStart(2, '0')} / 08`, 104, 113, { fonts: fm, size: 28, weight: 600, color: alpha(p.ink, 0.5), align: 'left' });
+      rawText(ctx, 'pack', 104, 660, { fonts: fm, size: 30, weight: 500, color: alpha(p.accent, 0.8), align: 'left' });
+      if (i === defs.length - 1) {
+        K.textFlow(ctx, '37 个词。九类。一行调用。', W / 2, 1000, t, a + 0.5, b - 0.1, { fonts: f, size: 50, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 16, dIn: 0.3, dOut: 0.2 });
+      }
+    },
+  }));
   return K.shiftShots(local, t0);
 }

@@ -1,75 +1,93 @@
-// act5.js — 「Kotonoha 宣传片」· 段 11–13：导出 / 质量 / 收尾（100–120 s）
+// act5.js — 「Kotonoha 宣传片」v2 · 段 11–13：渲染墙 / 质检 / 终点（103–120 s）
 import { K } from '../../engine/kit.js';
-import { fgLayer, MONO } from './util.js';
+import { chrome, rawText, corners, MONO } from './util.js';
 
-export const S11 = { id: 's11', n: 11, name: '导出', start: 100, end: 108 };
-export const S12 = { id: 's12', n: 12, name: '质量', start: 108, end: 114 };
-export const S13 = { id: 's13', n: 13, name: '收尾', start: 114, end: 120 };
+export const S11 = { id: 's11', n: 11, name: '渲染墙', start: 103, end: 110 };
+export const S12 = { id: 's12', n: 12, name: '质检', start: 110, end: 115 };
+export const S13 = { id: 's13', n: 13, name: '终点', start: 115, end: 120 };
 
-const { clamp, prog, easeOutCubic, alpha } = K;
-const SEG_COUNT = 13;
-const hudOf = (s) => ({ seg: s.n, segCount: SEG_COUNT, name: s.name, total: s.end - s.start });
+const { clamp, lerp, prog, easeOutCubic, easeInOutCubic, hash1, alpha } = K;
 
-// ── 段 11 · 导出（100–108）──────────────────────────────────────
-export function buildS11(env, t0 = 0) {
+// ── 段 11 · 渲染墙（103–110）────────────────────────────────────
+export function buildS11(env, t0 = 103) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
-  const e = { W, H, cfg };
-  const hud = hudOf(S11);
   const fm = MONO;
+  const e = { W, H, cfg };
 
   const local = [
     K.shot({
-      id: 'p11-par', start: 0, end: 4.5, fadeIn: 0.3, fadeOut: 0.5,
+      id: 'p11-wall', start: 0, end: 7.0, fadeIn: 0.25, fadeOut: 0.4,
       draw(ctx, t) {
-        K.pack('grid', ctx, t, e, { d: 0.5 });
-        K.textFlow(ctx, '分段并行 → concat → 音轨一次混。', 960, 130, t, 0.4, 4.2, { fonts: f, size: 54, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
-        K.textFlow(ctx, '13 段 × jobs 4', 960, 240, t, 0.7, 4.2, { fonts: fm, size: 40, weight: 600, color: p.accent, align: 'center', inDir: 'up', outDir: 'up', dist: 16, dIn: 0.4, dOut: 0.3 });
-
-        const n = 13;
-        const bx0 = 200, bx1 = 1720, gap = 10;
-        const bw = (bx1 - bx0 - gap * (n - 1)) / n;
-        for (let i = 0; i < n; i++) {
-          const x = bx0 + i * (bw + gap);
-          const p0 = clamp((t - (0.5 + i * 0.2)) / 1.3);
-          ctx.fillStyle = alpha(p.ink, 0.12);
-          ctx.fillRect(x, 380, bw, 140);
+        const gt = t0 + t;
+        const cols = 4, rows = 4, tw = 380, th = 170, gx = 20, gy = 16;
+        const x0 = 110, y0 = 240;
+        for (let i = 0; i < cols * rows; i++) {
+          const c = i % cols, r = Math.floor(i / cols);
+          const bx = x0 + c * (tw + gx), by = y0 + r * (th + gy);
+          ctx.save();
+          ctx.strokeStyle = alpha(p.ink, 0.22);
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(bx, by, tw, th);
+          ctx.beginPath(); ctx.rect(bx + 2, by + 2, tw - 4, th - 4); ctx.clip();
+          // 每格一种 mini 画面
+          const mode = i % 4;
+          if (mode === 0) {
+            ctx.fillStyle = alpha(p.accent, 0.6);
+            for (let k = 0; k < 12; k++) {
+              const hh = 20 + 90 * Math.abs(Math.sin(t * (1.1 + (i % 3) * 0.3) + k * 0.5));
+              ctx.fillRect(bx + 20 + k * 28, by + th - 16 - hh, 16, hh);
+            }
+          } else if (mode === 1) {
+            ctx.strokeStyle = alpha(p.accent, 0.75);
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(bx + tw / 2, by + th / 2, 40 + 14 * Math.sin(t * 1.4 + i), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = p.ink;
+            ctx.fillRect(bx + tw / 2 + Math.cos(t + i) * 50 - 4, by + th / 2 + Math.sin(t + i) * 30 - 4, 10, 10);
+          } else if (mode === 2) {
+            ctx.fillStyle = alpha(p.ink, 0.6);
+            ctx.beginPath();
+            for (let k = 0; k < 40; k++) {
+              const sd = i * 13.1 + k * 3.3;
+              const px = bx + 14 + hash1(sd) * (tw - 28);
+              const py = by + 12 + ((hash1(sd + 2) * (th - 24) + t * 24) % (th - 24));
+              ctx.rect(px, py, 5, 5);
+            }
+            ctx.fill();
+          } else {
+            ctx.strokeStyle = alpha(p.accent, 0.6);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let k = 0; k <= 40; k++) {
+              const u = k / 40;
+              const yy = by + th / 2 + Math.sin(u * 8 + t * 2 + i) * 26;
+              if (k === 0) ctx.moveTo(bx + 10, yy); else ctx.lineTo(bx + 10 + u * (tw - 20), yy);
+            }
+            ctx.stroke();
+          }
+          // 进度条：各格错开
+          const pr = clamp((t - (0.3 + (i % 4) * 0.25)) / 3.2);
           ctx.fillStyle = alpha(p.accent, 0.8);
-          ctx.fillRect(x, 380 + 140 * (1 - p0), bw, 140 * p0);
+          ctx.fillRect(bx + tw - 90, by + th - 12, 80 * pr, 4);
+          ctx.restore();
         }
-        const cp = easeOutCubic(clamp((t - 3.3) / 0.8));
-        if (cp > 0) {
-          ctx.fillStyle = alpha(p.accent, 0.8);
-          ctx.fillRect(bx0, 620, (bx1 - bx0) * cp, 20);
-          K.textFade(ctx, 'concat -c copy', 960, 700, t, 3.4, 4.3, { fonts: fm, size: 36, weight: 600, color: alpha(p.ink, 0.7), align: 'center', dIn: 0.3 });
-        }
-        fgLayer(K, ctx, t, W, H, 0.5);
-        K.hud(ctx, t, cfg, W, H, hud);
-      },
-    }),
-    K.shot({
-      id: 'p11-inc', start: 4.5, end: 8.0, fadeIn: 0.3, fadeOut: 0.4,
-      draw(ctx, t) {
-        K.pack('grid', ctx, t, e, { d: 0.5 });
-        K.textFlow(ctx, '段哈希增量', 960, 200, t, 4.8, 7.7, { fonts: f, size: 60, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
-        K.textFlow(ctx, '无改 25 秒 · 改一段 124 秒', 960, 380, t, 5.2, 7.7, { fonts: f, size: 62, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
-        K.textFlow(ctx, 'PSNR 59.32 dB', 960, 560, t, 5.8, 7.7, { fonts: fm, size: 54, weight: 700, color: p.accent, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.5, dOut: 0.3 });
-        fgLayer(K, ctx, t, W, H, 0.5);
-        K.hud(ctx, t, cfg, W, H, hud);
-        return { glow: 0.05 };
+        rawText(ctx, `13 段 × 4 窗口`, W / 2, 180, { fonts: fm, size: 42, weight: 700, color: alpha(p.accent, 0.9) });
+        K.textFlow(ctx, '一起渲，再拼起来。', W / 2, 140, t, 0.4, 6.7, { fonts: f, size: 52, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.5, dOut: 0.3 });
+        chrome(ctx, gt, cfg, W, H);
       },
     }),
   ];
   return K.shiftShots(local, t0);
 }
 
-// ── 段 12 · 质量（108–114）──────────────────────────────────────
-export function buildS12(env, t0 = 0) {
+// ── 段 12 · 质检（110–115）──────────────────────────────────────
+export function buildS12(env, t0 = 110) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
-  const e = { W, H, cfg };
-  const hud = hudOf(S12);
   const fm = MONO;
+  const e = { W, H, cfg };
 
   const ROWS = [
     ['check.mjs', '0 notes'],
@@ -78,57 +96,79 @@ export function buildS12(env, t0 = 0) {
     ['smoke', '12 / 12'],
   ];
 
+  const tick = (ctx, x, y, s, a) => {
+    ctx.save();
+    ctx.strokeStyle = alpha(p.accent, a);
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + s * 0.35, y + s * 0.4); ctx.lineTo(x + s, y - s * 0.5);
+    ctx.stroke();
+    ctx.restore();
+  };
+
   const local = [
     K.shot({
-      id: 'p12-qa', start: 0, end: 6.0, fadeIn: 0.3, fadeOut: 0.5,
+      id: 'p12-qa', start: 0, end: 5.0, fadeIn: 0.25, fadeOut: 0.4,
       draw(ctx, t) {
-        K.pack('stars', ctx, t, e, { d: 0.5 });
-        K.textFlow(ctx, '质量面', 960, 150, t, 0.3, 5.7, { fonts: f, size: 56, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
+        const gt = t0 + t;
+        K.pack('stars', ctx, t, e, { d: 0.45 });
+        K.textFlow(ctx, '它会自己查自己。', W / 2, 150, t, 0.3, 4.7, { fonts: f, size: 58, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.3 });
         for (let i = 0; i < ROWS.length; i++) {
-          const y = 360 + i * 120;
-          const tIn = 0.5 + i * 0.45;
-          K.textFade(ctx, ROWS[i][0], 480, y, t, tIn, 5.9, { fonts: fm, size: 46, weight: 600, color: p.ink, align: 'left', dIn: 0.35 });
-          K.textFade(ctx, ROWS[i][1], 1440, y, t, tIn + 0.15, 5.9, { fonts: fm, size: 46, weight: 700, color: p.accent, align: 'right', dIn: 0.35 });
+          const y = 330 + i * 135;
+          const tIn = 0.5 + i * 0.4;
+          const on = clamp((t - tIn) / 0.3);
+          if (on > 0) tick(ctx, 360, y - 14, 46, on);
+          K.textFade(ctx, ROWS[i][0], 460, y, t, tIn + 0.15, 4.9, { fonts: fm, size: 48, weight: 600, color: p.ink, align: 'left', dIn: 0.3 });
+          K.textFade(ctx, ROWS[i][1], 1480, y, t, tIn + 0.3, 4.9, { fonts: fm, size: 48, weight: 700, color: p.accent, align: 'right', dIn: 0.3 });
         }
-        K.textFlow(ctx, 'check 0 notes · selftest 15/15 · smoke 一键回归。', 960, 940, t, 2.8, 5.8, { fonts: f, size: 40, weight: 500, color: alpha(p.ink, 0.8), align: 'center', inDir: 'up', outDir: 'up', dist: 16, dIn: 0.4, dOut: 0.3 });
-        fgLayer(K, ctx, t, W, H, 0.5);
-        K.hud(ctx, t, cfg, W, H, hud);
+        chrome(ctx, gt, cfg, W, H);
       },
     }),
   ];
   return K.shiftShots(local, t0);
 }
 
-// ── 段 13 · 收尾（114–120）──────────────────────────────────────
-export function buildS13(env, t0 = 0) {
+// ── 段 13 · 终点（115–120）──────────────────────────────────────
+export function buildS13(env, t0 = 115) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
-  const e = { W, H, cfg };
-  const hud = hudOf(S13);
   const fm = MONO;
+  const e = { W, H, cfg };
 
   const local = [
     K.shot({
-      id: 'p13-stats', start: 0, end: 2.8, fadeIn: 0.3, fadeOut: 0.3,
+      id: 'p13-end', start: 0, end: 5.0, fadeIn: 0.25, fadeOut: 0.6,
       draw(ctx, t) {
-        K.pack('stars', ctx, t, e, { d: 0.5 });
-        K.textFade(ctx, '上一支片「Majordomo 自述」', 960, 300, t, 0.2, 2.7, { fonts: f, size: 36, weight: 400, color: alpha(p.ink, 0.55), align: 'center', dIn: 0.3 });
-        K.textFlow(ctx, '37 pack · 3D 层 · 87 镜 · 93 句', 960, 450, t, 0.4, 2.6, { fonts: f, size: 62, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
-        K.textFlow(ctx, '10200 帧 · 340 秒', 960, 570, t, 0.9, 2.6, { fonts: f, size: 62, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
-        fgLayer(K, ctx, t, W, H, 0.5);
-        K.hud(ctx, t, cfg, W, H, hud);
-      },
-    }),
-    K.shot({
-      id: 'p13-end', start: 2.8, end: 6.0, fadeIn: 0.3, fadeOut: 0.6,
-      draw(ctx, t) {
-        K.pack('stars', ctx, t, e, { d: 0.7 });
-        K.kinetic(ctx, 'Kotonoha', 960, 470, t - 2.9, { fonts: f, size: 190, weight: 700, color: p.ink, stagger: 0.05, dur: 0.5, rise: 28, align: 'center' });
-        K.textFlow(ctx, '用代码出片', 960, 580, t, 3.6, 5.6, { fonts: f, size: 56, weight: 400, color: alpha(p.ink, 0.85), align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.4 });
-        K.textFlow(ctx, 'github.com/Rushiera/Kotonoha', 960, 760, t, 4.0, 5.6, { fonts: fm, size: 44, weight: 600, color: p.accent, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.5, dOut: 0.4 });
-        fgLayer(K, ctx, t, W, H, 0.6);
-        K.hud(ctx, t, cfg, W, H, hud);
-        return { glow: 0.07 * prog(t, 2.8, 3.8) };
+        const gt = t0 + t;
+        // 0–1.9：t 走到 120.000 停住
+        if (t < 2.0) {
+          rawText(ctx, `t = ${Math.min(120, gt).toFixed(3)}`, W / 2, 500, { fonts: fm, size: 170, weight: 700, color: p.ink });
+          rawText(ctx, '到站。', W / 2, 640, { fonts: f, size: 60, weight: 600, color: alpha(p.ink, 0.8) });
+        }
+        // 2.0 起：标题
+        if (t >= 1.9) {
+          K.textSlam(ctx, 'Kotonoha', W / 2, 500, t, 1.9, { fonts: f, size: 200, weight: 700, color: p.ink, align: 'center' });
+          K.textFlow(ctx, '用代码出片。', W / 2, 610, t, 2.5, 4.7, { fonts: f, size: 58, weight: 600, color: alpha(p.ink, 0.9), align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
+          K.textFlow(ctx, 'github.com/Rushiera/Kotonoha', W / 2, 760, t, 2.9, 4.7, { fonts: fm, size: 44, weight: 600, color: p.accent, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.5, dOut: 0.3 });
+        }
+        // 终帧一条满线
+        if (t >= 1.6) {
+          ctx.save();
+          ctx.fillStyle = alpha(p.accent, 0.9);
+          ctx.fillRect(56, H - 56 - 3, (W - 112) * clamp((t - 1.6) / 0.6), 3);
+          ctx.restore();
+        }
+        // 呼吸环（收尾段仍在动）
+        if (t >= 1.9) {
+          ctx.save();
+          ctx.strokeStyle = alpha(p.accent, 0.3);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(W / 2, 500, 470 + 32 * Math.sin(t * 2.0), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        chrome(ctx, gt, cfg, W, H);
       },
     }),
   ];

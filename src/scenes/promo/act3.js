@@ -1,128 +1,170 @@
-// act3.js — 「Kotonoha 宣传片」· 段 6–8：3D 层 / 字效 / 转场 + fx（54–82 s）
+// act3.js — 「Kotonoha 宣传片」v2 · 段 6–8：两条路 / 字 / 转场（56–82 s）
 import { K } from '../../engine/kit.js';
 import { threePack } from '../../engine/three-packs.js';
-import { fgLayer, MONO } from './util.js';
+import { chrome, rawText, MONO } from './util.js';
 
-export const S6 = { id: 's6', n: 6, name: '3D 层', start: 54, end: 64 };
-export const S7 = { id: 's7', n: 7, name: '字效', start: 64, end: 72 };
-export const S8 = { id: 's8', n: 8, name: '转场 fx', start: 72, end: 82 };
+export const S6 = { id: 's6', n: 6, name: '两条路', start: 56, end: 66 };
+export const S7 = { id: 's7', n: 7, name: '字', start: 66, end: 74 };
+export const S8 = { id: 's8', n: 8, name: '转场', start: 74, end: 82 };
 
-const { clamp, alpha } = K;
-const SEG_COUNT = 13;
-const hudOf = (s) => ({ seg: s.n, segCount: SEG_COUNT, name: s.name, total: s.end - s.start });
+const { clamp, lerp, prog, easeOutCubic, easeInOutCubic, hash1, alpha } = K;
 
-// ── 段 6 · 3D 层（54–64）────────────────────────────────────────
-export function buildS6(env, t0 = 0) {
+// ── 段 6 · 两条路（56–66）────────────────────────────────────────
+export function buildS6(env, t0 = 56) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
-  const hud = hudOf(S6);
+  const fm = MONO;
+  const e = { W, H, cfg };
 
   const tun = threePack('tunnel', { W, H, cfg });
   const sta = threePack('stars', { W, H, cfg });
   const grd = threePack('grid', { W, H, cfg });
 
+  // 左半 2D · 右半 3D（3D 层缩到半屏：translate + scale 0.5）
+  const split = (ctx, t, draw2d, draw3d) => {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, W / 2, H); ctx.clip();
+    draw2d();
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); ctx.rect(W / 2, 0, W / 2, H); ctx.clip();
+    ctx.translate(W / 2, 0);
+    ctx.scale(0.5, 0.5);
+    draw3d();
+    ctx.restore();
+    ctx.save();
+    ctx.fillStyle = alpha(p.ink, 0.45);
+    ctx.fillRect(W / 2 - 1.5, 0, 3, H);
+    ctx.restore();
+  };
+
+  const tag = (ctx, t, a, b) => {
+    K.textFade(ctx, '2D', W / 4, 830, t, a, b, { fonts: fm, size: 56, weight: 700, color: p.accent, align: 'center', dIn: 0.3, dOut: 0.25 });
+    K.textFade(ctx, '3D', (W * 3) / 4, 830, t, a, b, { fonts: fm, size: 56, weight: 700, color: p.accent, align: 'center', dIn: 0.3, dOut: 0.25 });
+  };
+
   const local = [
     K.shot({
-      id: 'p6-tunnel', start: 0, end: 3.6, fadeIn: 0.35, fadeOut: 0.3,
+      id: 'p6-tunnel', start: 0, end: 3.4, fadeIn: 0.3, fadeOut: 0.3,
       draw(ctx, t) {
-        tun(ctx, t, { d: 0.8 });
-        K.textFlow(ctx, '同一个效果，两条路。', 960, 210, t, 0.4, 3.4, { fonts: f, size: 56, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 22, dIn: 0.6, dOut: 0.35 });
-        K.textFlow(ctx, '3D · tunnel', 120, 1000, t, 0.5, 3.4, { fonts: MONO, size: 42, weight: 700, color: p.accent, align: 'left', inDir: 'left', outDir: 'left', dist: 16, dIn: 0.4, dOut: 0.25 });
-        fgLayer(K, ctx, t, W, H, 0.5);
-        K.hud(ctx, t, cfg, W, H, hud);
+        const gt = t0 + t;
+        split(ctx, t,
+          () => K.pack('tunnel', ctx, t, e, { x: 0.25, y: 0.5 }),
+          () => tun(ctx, t, { d: 0.8 }));
+        tag(ctx, t, 0.2, 3.2);
+        K.textFlow(ctx, '同一个效果，两条路。', W / 2, 170, t, 0.4, 3.2, { fonts: f, size: 56, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.5, dOut: 0.3 });
+        chrome(ctx, gt, cfg, W, H);
       },
     }),
     K.shot({
-      id: 'p6-stars', start: 3.6, end: 7.0, fadeIn: 0.35, fadeOut: 0.3,
+      id: 'p6-stars', start: 3.4, end: 6.7, fadeIn: 0.3, fadeOut: 0.3,
       draw(ctx, t) {
-        sta(ctx, t, { d: 0.8 });
-        K.textFlow(ctx, '2D pack，或者 three.js 3D 层。', 960, 210, t, 4.0, 6.8, { fonts: f, size: 54, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 22, dIn: 0.6, dOut: 0.35 });
-        K.textFlow(ctx, '3D · stars', 120, 1000, t, 4.1, 6.8, { fonts: MONO, size: 42, weight: 700, color: p.accent, align: 'left', inDir: 'left', outDir: 'left', dist: 16, dIn: 0.4, dOut: 0.25 });
-        fgLayer(K, ctx, t, W, H, 0.5);
-        K.hud(ctx, t, cfg, W, H, hud);
+        const gt = t0 + t;
+        split(ctx, t,
+          () => K.pack('stars', ctx, t, e, { d: 0.8 }),
+          () => sta(ctx, t, { d: 0.8 }));
+        tag(ctx, t, 3.6, 6.6);
+        chrome(ctx, gt, cfg, W, H);
       },
     }),
     K.shot({
-      id: 'p6-grid', start: 7.0, end: 10.0, fadeIn: 0.35, fadeOut: 0.45,
+      id: 'p6-grid', start: 6.7, end: 10.0, fadeIn: 0.3, fadeOut: 0.4,
       draw(ctx, t) {
-        grd(ctx, t, { d: 0.8 });
-        K.textFlow(ctx, 'tunnel · stars · grid —— 同名对照。', 960, 210, t, 7.4, 9.7, { fonts: f, size: 54, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 22, dIn: 0.6, dOut: 0.4 });
-        K.textFlow(ctx, '3D · grid', 120, 1000, t, 7.5, 9.7, { fonts: MONO, size: 42, weight: 700, color: p.accent, align: 'left', inDir: 'left', outDir: 'left', dist: 16, dIn: 0.4, dOut: 0.25 });
-        fgLayer(K, ctx, t, W, H, 0.5);
-        K.hud(ctx, t, cfg, W, H, hud);
-        return { glow: 0.05 };
+        const gt = t0 + t;
+        split(ctx, t,
+          () => K.pack('grid', ctx, t, e, { d: 0.8 }),
+          () => grd(ctx, t, { d: 0.8 }));
+        tag(ctx, t, 6.9, 9.8);
+        K.textFlow(ctx, '同名 · 同帧 · 两条路。', W / 2, 170, t, 7.1, 9.8, { fonts: f, size: 56, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.5, dOut: 0.3 });
+        chrome(ctx, gt, cfg, W, H);
       },
     }),
   ];
   return K.shiftShots(local, t0);
 }
 
-// ── 段 7 · 字效（64–72）─────────────────────────────────────────
-export function buildS7(env, t0 = 0) {
+// ── 段 7 · 字（66–74）───────────────────────────────────────────
+export function buildS7(env, t0 = 66) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
+  const fm = MONO;
   const e = { W, H, cfg };
-  const hud = hudOf(S7);
 
   const local = [
     K.shot({
-      id: 'p7-flow', start: 0, end: 2.0, fadeIn: 0.25, fadeOut: 0.25,
+      id: 'p7-slam', start: 0, end: 2.0, fadeIn: 0.2, fadeOut: 0.2,
       draw(ctx, t) {
-        K.pack('wave', ctx, t, e, { y: 0.72, n: 2, amp: 30, a: 0.16, d: 0.6 });
-        K.textFlow(ctx, 'textFlow', 960, 330, t, 0.1, 1.9, { fonts: MONO, size: 80, weight: 700, color: p.accent, align: 'center', inDir: 'up', outDir: 'up', dist: 16, dIn: 0.3, dOut: 0.2 });
-        K.textFlow(ctx, '一句台词，滑进来，滑出去。', 960, 520, t, 0.25, 1.9, { fonts: f, size: 62, weight: 600, color: p.ink, align: 'center', inDir: 'left', outDir: 'left', dist: 40, dIn: 0.5, dOut: 0.35 });
-        K.textFade(ctx, '方向滑入 + 位移 · 0.7 s in / 0.45 s out', 960, 640, t, 0.3, 1.9, { fonts: f, size: 34, weight: 400, color: alpha(p.ink, 0.6), align: 'center', dIn: 0.3 });
-        fgLayer(K, ctx, t, W, H, 0.5);
-        K.hud(ctx, t, cfg, W, H, hud);
+        const gt = t0 + t;
+        K.pack('rings', ctx, t, e, { x: 0.5, y: 0.5, a: 0.22 });
+        rawText(ctx, 'textSlam', 960, 250, { fonts: fm, size: 40, weight: 600, color: alpha(p.accent, 0.85) });
+        K.textSlam(ctx, '写', 960, 620, t, 0.45, { fonts: f, size: 300, weight: 700, color: p.ink, align: 'center' });
+        chrome(ctx, gt, cfg, W, H);
       },
     }),
     K.shot({
-      id: 'p7-kinetic', start: 2.0, end: 4.0, fadeIn: 0.25, fadeOut: 0.25,
+      id: 'p7-wipe', start: 2.0, end: 4.0, fadeIn: 0.2, fadeOut: 0.2,
       draw(ctx, t) {
-        K.pack('dust', ctx, t, e, { d: 0.6 });
-        K.textFade(ctx, 'kinetic', 960, 330, t, 2.1, 3.9, { fonts: MONO, size: 80, weight: 700, color: p.accent, align: 'center', dIn: 0.3 });
-        K.kinetic(ctx, '逐字上浮', 960, 520, t - 2.2, { fonts: f, size: 76, weight: 700, color: p.ink, stagger: 0.08, dur: 0.5, rise: 26, align: 'center' });
-        K.textFade(ctx, '每字上浮 + 淡入 · stagger', 960, 640, t, 2.3, 3.9, { fonts: f, size: 34, weight: 400, color: alpha(p.ink, 0.6), align: 'center', dIn: 0.3 });
-        fgLayer(K, ctx, t, W, H, 0.5);
-        K.hud(ctx, t, cfg, W, H, hud);
-      },
-    }),
-    K.shot({
-      id: 'p7-slam', start: 4.0, end: 6.0, fadeIn: 0.25, fadeOut: 0.25,
-      draw(ctx, t) {
-        K.pack('rings', ctx, t, e, { x: 0.5, y: 0.48, n: 3, r0: 40, r1: 300, period: 2.4, a: 0.25 });
-        K.textFade(ctx, 'textSlam', 960, 330, t, 4.05, 5.9, { fonts: MONO, size: 80, weight: 700, color: p.accent, align: 'center', dIn: 0.3 });
-        K.textSlam(ctx, '砸下来。', 960, 520, t, 4.3, { fonts: f, size: 96, weight: 700, color: p.ink, align: 'center' });
-        K.textFade(ctx, '1.28× → 1× · 0.3 s', 960, 640, t, 4.3, 5.9, { fonts: f, size: 34, weight: 400, color: alpha(p.ink, 0.6), align: 'center', dIn: 0.3 });
-        fgLayer(K, ctx, t, W, H, 0.5);
-        K.hud(ctx, t, cfg, W, H, hud);
-      },
-    }),
-    K.shot({
-      id: 'p7-wipe', start: 6.0, end: 8.0, fadeIn: 0.25, fadeOut: 0.3,
-      draw(ctx, t) {
+        const gt = t0 + t;
         K.pack('stripes', ctx, t, e, {});
-        K.textFade(ctx, 'textWipe', 960, 300, t, 6.05, 7.9, { fonts: MONO, size: 80, weight: 700, color: p.accent, align: 'center', dIn: 0.3 });
-        K.textWipe(ctx, '从左擦到右', 960, 500, t, 6.25, 0.5, { fonts: f, size: 80, weight: 700, color: p.ink, align: 'center', dir: 'ltr' });
-        K.textWipe(ctx, '从右擦到左', 960, 620, t, 6.85, 0.5, { fonts: f, size: 60, weight: 600, color: alpha(p.ink, 0.85), align: 'center', dir: 'rtl' });
-        K.textWipe(ctx, '从上往下擦', 960, 720, t, 6.95, 0.45, { fonts: f, size: 44, weight: 500, color: alpha(p.ink, 0.7), align: 'center', dir: 'ttb' });
-        fgLayer(K, ctx, t, W, H, 0.5);
-        K.hud(ctx, t, cfg, W, H, hud);
+        rawText(ctx, 'textWipe', 960, 250, { fonts: fm, size: 40, weight: 600, color: alpha(p.accent, 0.85) });
+        K.textWipe(ctx, '一句一句，写出来', 960, 500, t, 2.35, 0.55, { fonts: f, size: 92, weight: 700, color: p.ink, align: 'center', dir: 'ltr' });
+        K.textWipe(ctx, '再从右回来', 960, 640, t, 2.9, 0.5, { fonts: f, size: 60, weight: 600, color: alpha(p.ink, 0.75), align: 'center', dir: 'rtl' });
+        chrome(ctx, gt, cfg, W, H);
+      },
+    }),
+    K.shot({
+      id: 'p7-kinetic', start: 4.0, end: 6.0, fadeIn: 0.2, fadeOut: 0.5,
+      draw(ctx, t) {
+        const gt = t0 + t;
+        K.pack('dust', ctx, t, e, { d: 0.6 });
+        rawText(ctx, 'kinetic', 960, 250, { fonts: fm, size: 40, weight: 600, color: alpha(p.accent, 0.85) });
+        K.kinetic(ctx, '一字 一字', 960, 560, t - 4.4, { fonts: f, size: 130, weight: 700, color: p.ink, stagger: 0.075, dur: 0.5, rise: 30, align: 'center' });
+        chrome(ctx, gt, cfg, W, H);
+      },
+    }),
+    K.shot({
+      id: 'p7-flow', start: 5.5, end: 8.0, fadeIn: 0.5, fadeOut: 0.25,
+      draw(ctx, t) {
+        const gt = t0 + t;
+        K.pack('wave', ctx, t, e, { y: 0.7, n: 2, amp: 34, a: 0.2, d: 0.6 });
+        rawText(ctx, 'textFlow', 960, 250, { fonts: fm, size: 40, weight: 600, color: alpha(p.accent, 0.85) });
+        K.textFlow(ctx, '进来。', 960, 510, t, 6.35, 7.0, { fonts: f, size: 110, weight: 700, color: p.ink, align: 'center', inDir: 'down', outDir: 'up', dist: 40, dIn: 0.35, dOut: 0.25 });
+        K.textFlow(ctx, '出去。', 960, 640, t, 7.0, 7.95, { fonts: f, size: 110, weight: 700, color: p.accent, align: 'center', inDir: 'down', outDir: 'up', dist: 40, dIn: 0.35, dOut: 0.25 });
+        chrome(ctx, gt, cfg, W, H);
       },
     }),
   ];
   return K.shiftShots(local, t0);
 }
 
-// ── 段 8 · 转场 + fx（72–82）────────────────────────────────────
-const WIPE_DIRS = ['ltr', 'rtl', 'ttb', 'btt', 'diag', 'iris'];
-
-export function buildS8(env, t0 = 0) {
+// ── 段 8 · 转场（74–82）─────────────────────────────────────────
+export function buildS8(env, t0 = 74) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
+  const fm = MONO;
   const e = { W, H, cfg };
-  const hud = hudOf(S8);
 
+  const wipeShot = (id, a, b, word, dir) => K.shot({
+    id, start: a, end: b,
+    wipeIn: { dur: 0.45, dir },
+    draw(ctx, t) {
+      const gt = t0 + t;
+      K.pack('grid', ctx, t, e, { d: 0.55 });
+      rawText(ctx, dir, 960, 240, { fonts: fm, size: 44, weight: 600, color: alpha(p.accent, 0.85) });
+      K.textFade(ctx, word, 960, 560, t, a + 0.05, b, { fonts: f, size: 150, weight: 700, color: p.ink, align: 'center', dIn: 0.3, dOut: 0.3 });
+      chrome(ctx, gt, cfg, W, H);
+    },
+  });
+
+  const seq = [
+    ['flash', 0.45, 0.10],
+    ['glow', 1.13, 0.10],
+    ['chroma', 1.81, 0.7],
+    ['glitch', 2.49, 0.75],
+    ['dim', 3.17, 0.5],
+    ['mosaic', 3.85, 0.8],
+    ['invert', 4.45, 0.55],
+  ];
   const bump = (t, c, half, rise) => {
     const dd = Math.abs(t - c);
     if (dd >= half) return 0;
@@ -131,68 +173,23 @@ export function buildS8(env, t0 = 0) {
   };
 
   const local = [
+    wipeShot('p8-w1', 0, 1.4, '一帧', 'ltr'),
+    wipeShot('p8-w2', 1.4, 2.8, '下一帧', 'iris'),
+    wipeShot('p8-w3', 2.8, 4.2, '再一帧', 'diag'),
     K.shot({
-      id: 'p8-wipe', start: 0, end: 5.0, fadeIn: 0.3, fadeOut: 0.3,
+      id: 'p8-fx', start: 4.2, end: 8.0, fadeIn: 0.3, fadeOut: 0.4,
       draw(ctx, t) {
-        const d = 0.5;
-        K.textFlow(ctx, '转场六向', 960, 110, t, 0.3, 4.7, { fonts: f, size: 56, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.3 });
-        const bw = 460, bh = 270;
-        const pos = [[210, 220], [730, 220], [1250, 220], [210, 560], [730, 560], [1250, 560]];
-        for (let i = 0; i < 6; i++) {
-          const bx = pos[i][0], by = pos[i][1];
-          const dir = WIPE_DIRS[i];
-          const p0 = clamp((t - (0.5 + i * 0.62)) / 0.8);
-          ctx.strokeStyle = alpha(p.ink, 0.22);
-          ctx.lineWidth = 2;
-          ctx.strokeRect(bx, by, bw, bh);
-          if (p0 > 0) {
-            ctx.save();
-            ctx.beginPath();
-            if (dir === 'ltr') ctx.rect(bx, by, bw * p0, bh);
-            else if (dir === 'rtl') ctx.rect(bx + bw * (1 - p0), by, bw * p0, bh);
-            else if (dir === 'ttb') ctx.rect(bx, by, bw, bh * p0);
-            else if (dir === 'btt') ctx.rect(bx, by + bh * (1 - p0), bw, bh * p0);
-            else if (dir === 'diag') {
-              const xt = bx + bw * p0 * 1.2, xb = bx + bw * p0 * 1.2 - bh * 0.5;
-              ctx.moveTo(bx, by); ctx.lineTo(xt, by); ctx.lineTo(xb, by + bh); ctx.lineTo(bx, by + bh); ctx.closePath();
-            } else ctx.arc(bx + bw / 2, by + bh / 2, Math.hypot(bw, bh) / 2 * p0, 0, Math.PI * 2);
-            ctx.clip();
-            ctx.fillStyle = alpha(p.accent, 0.18);
-            ctx.fillRect(bx, by, bw, bh);
-            ctx.fillStyle = alpha(p.ink, 0.5);
-            ctx.fillRect(bx + bw / 2 - 60, by + bh / 2 - 4, 120, 8);
-            ctx.restore();
-          }
-          K.textFade(ctx, dir, bx + 14, by - 14, t, 0.3, 4.8, { fonts: MONO, size: 34, weight: 700, color: p.accent, align: 'left', dIn: 0.3 });
-        }
-        fgLayer(K, ctx, t, W, H, d);
-        K.hud(ctx, t, cfg, W, H, hud);
-      },
-    }),
-    K.shot({
-      id: 'p8-fx', start: 5.0, end: 10.0, fadeIn: 0.3, fadeOut: 0.4,
-      draw(ctx, t) {
-        const d = 0.5;
-        K.pack('grid', ctx, t, e, { d });
-        K.textFade(ctx, '帧末 fx · 7 种', 960, 120, t, 5.05, 9.7, { fonts: f, size: 56, weight: 600, color: p.ink, align: 'center', dIn: 0.3 });
-        K.textFade(ctx, 'Kotonoha', 960, 560, t, 5.05, 9.8, { fonts: f, size: 120, weight: 700, color: alpha(p.ink, 0.92), align: 'center', dIn: 0.3 });
-
-        const seq = [
-          ['flash', 5.45, 0.22],
-          ['glow', 6.13, 0.22],
-          ['chroma', 6.81, 0.7],
-          ['glitch', 7.49, 0.75],
-          ['dim', 8.17, 0.5],
-          ['mosaic', 8.85, 0.8],
-          ['invert', 9.45, 0.55],
-        ];
+        const gt = t0 + t;
+        K.pack('grid', ctx, t, e, { d: 0.5 });
+        rawText(ctx, '帧末 fx · 7', 960, 140, { fonts: fm, size: 40, weight: 600, color: alpha(p.accent, 0.85) });
+        K.textFade(ctx, 'Kotonoha', 960, 560, t, 4.2, 7.8, { fonts: f, size: 130, weight: 700, color: alpha(p.ink, 0.92), align: 'center', dIn: 0.3, dOut: 0.3 });
         for (const [name, c] of seq) {
-          K.textFade(ctx, name, 960, 760, t, c - 0.4, c + 0.4, { fonts: MONO, size: 54, weight: 700, color: p.accent, align: 'center', dIn: 0.15, dOut: 0.15 });
+          const bb = bump(t - 4.2, c, 0.42, 0.28);
+          if (bb > 0) rawText(ctx, name, 960, 800, { fonts: fm, size: 56, weight: 700, color: alpha(p.accent, 0.35 + 0.65 * bb) });
         }
-        fgLayer(K, ctx, t, W, H, d);
-        K.hud(ctx, t, cfg, W, H, hud);
+        chrome(ctx, gt, cfg, W, H);
         const out = {};
-        for (const [name, c, peak] of seq) out[name] = peak * bump(t, c, 0.42, 0.28);
+        for (const [name, c, peak] of seq) out[name] = peak * bump(t - 4.2, c, 0.42, 0.28);
         return out;
       },
     }),

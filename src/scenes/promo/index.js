@@ -1,6 +1,6 @@
-// promo/index.js — 「Kotonoha 宣传片」装配：13 段 · 120 s（段 start/end 与 data/segments.json 一致）。
-import { buildS1, buildS2, buildS3, buildS4, S1, S2, S3, S4 } from './act1.js';
-import { buildS5, S5 } from './act2.js';
+// promo/index.js — 「Kotonoha 宣传片」v2 装配：13 段 · 120 s（段 start/end 与 data/segments.json 一致）。
+import { buildS1, buildS2, buildS3, S1, S2, S3 } from './act1.js';
+import { buildS4, buildS5, S4, S5 } from './act2.js';
 import { buildS6, buildS7, buildS8, S6, S7, S8 } from './act3.js';
 import { buildS9, buildS10, S9, S10 } from './act4.js';
 import { buildS11, buildS12, buildS13, S11, S12, S13 } from './act5.js';
