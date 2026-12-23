@@ -85,6 +85,8 @@ if (!has('even') && fs.existsSync(segPath)) {
   raw = Array.from({ length: JOBS }, (_, i) => ({ n: i + 1, name: `part${i + 1}`, start: (i * duration) / JOBS, end: ((i + 1) * duration) / JOBS }));
 }
 if (!raw.length) throw new Error('no segments');
+const segSrc = (!has('even') && fs.existsSync(segPath)) ? 'data/segments.json' : '--even / 按帧等分';
+console.log(`[par] 段界来源 ${segSrc} · ${raw.length} 段 · 段界按帧对齐（f1 = round(end×${FPS})，t1 = f1/${FPS}）`);
 let pos = 0;
 const segs = raw.map((s, i) => {
   const f0 = pos;
@@ -127,7 +129,8 @@ for (const s of segs) {
 fs.mkdirSync(CACHE, { recursive: true });
 for (const s of segs) {
   s.hit = !FORCE && fs.existsSync(s.cache) && fs.statSync(s.cache).size > 0;
-  console.log(`[par] 段 ${s.n} ${s.name} · ${s.t0.toFixed(2)}–${s.t1.toFixed(2)} s（${s.f1 - s.f0} 帧）· ${s.hash} · 场景 [${s.dep.join(' ')}] · ${s.hit ? '命中' : '重渲'}`);
+  const snap = Math.abs(s.t1 - s.end) > 1e-6 ? ` · 档 end ${s.end} → 帧 ${s.f1} = ${s.t1.toFixed(3)} s` : '';
+  console.log(`[par] 段 ${s.n} ${s.name} · ${s.t0.toFixed(2)}–${s.t1.toFixed(2)} s（${s.f1 - s.f0} 帧）· ${s.hash} · 场景 [${s.dep.join(' ')}] · ${s.hit ? '命中' : '重渲'}${snap}`);
 }
 const todo = segs.filter((s) => !s.hit);
 

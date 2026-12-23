@@ -1018,15 +1018,16 @@ const PACKS = {
     bg.glow(ctx, cx + Math.cos(da) * R, cy + Math.sin(da) * R, 46, pc.ink, 0.5);
   },
 
-  /** 星云：n 团软光雾气 + 星尘。o: {n, r} */
+  /** 星云：n 团软光雾气 + 星尘。o: {x, y, r, n} */
   nebula(ctx, t, e, o = {}) {
     const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const ox = (o.x ?? 0.5) * W, oy = (o.y ?? 0.5) * H;
     const n = o.n ?? 6;
-    const R0 = (o.r ?? 280) * (0.6 + 0.4 * d);
+    const R0 = (o.r ?? 280) * (0.6 + 0.4 * d), k = R0 / 280;
     for (let i = 0; i < n; i++) {
       const sd = i * 7.7 + 3.1;
-      const cx = W * (0.16 + 0.68 * hash1(sd)) + Math.sin(t * 0.13 + i * 1.7) * 70;
-      const cy = H * (0.2 + 0.6 * hash1(sd + 1)) + Math.cos(t * 0.11 + i) * 46;
+      const cx = ox + (hash1(sd) - 0.5) * 2 * R0 * 0.55 + Math.sin(t * 0.13 + i * 1.7) * 70 * k;
+      const cy = oy + (hash1(sd + 1) - 0.5) * 2 * R0 * 0.42 + Math.cos(t * 0.11 + i) * 46 * k;
       const R = R0 * (0.5 + 0.9 * hash1(sd + 2));
       const col = i % 3 ? pc.accent : pc.ink;
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
@@ -1379,9 +1380,11 @@ const PACKS = {
     ctx.restore();
   },
 
-  /** 反应气泡：上升小圆（摇摆 + 大小不一）。o: {n} */
+  /** 反应气泡：上升小圆（摇摆 + 大小不一）。o: {x, y, r, n} */
   bubble(ctx, t, e, o = {}) {
     const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 150) * (0.7 + 0.3 * d), k = R / 150;
     const n = o.n ?? 30;
     ctx.save();
     ctx.strokeStyle = alpha(pc.ink, 0.22 + 0.2 * d);
@@ -1389,11 +1392,12 @@ const PACKS = {
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
       const sd = i * 5.3 + 1.7;
-      const x0 = W * (0.12 + 0.76 * hash1(sd));
-      const r = 3 + hash1(sd + 2) * 12;
-      const v = 36 + hash1(sd + 4) * 80;
-      const y = H + 30 - ((hash1(sd + 6) * (H + 80) + t * v) % (H + 80));
-      const x = x0 + Math.sin(t * 1.4 + i * 0.9) * 12;
+      const x0 = cx + (hash1(sd) - 0.5) * 2 * R * 0.86;
+      const r = Math.max(2, R * (0.02 + hash1(sd + 2) * 0.08));
+      const v = (36 + hash1(sd + 4) * 80) * k;
+      const span = 2 * R + 40 * k;
+      const y = cy + R + 16 * k - ((hash1(sd + 6) * span + t * v) % span);
+      const x = x0 + Math.sin(t * 1.4 + i * 0.9) * 12 * k;
       ctx.moveTo(x + r, y);
       ctx.arc(x, y, r, 0, Math.PI * 2);
     }
@@ -1401,36 +1405,38 @@ const PACKS = {
     ctx.restore();
   },
 
-  /** 滴定：悬滴增长 → 坠落 → 落点涟漪（周期循环）。o: {x, period} */
+  /** 滴定：悬滴增长 → 坠落 → 落点涟漪（周期循环）。o: {x, y, r, period} */
   drop(ctx, t, e, o = {}) {
     const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
-    const cx = (o.x ?? 0.5) * W;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 150) * (0.7 + 0.3 * d), k = R / 150;
     const per = o.period ?? 2.4;
     const p = (((t / per) % 1) + 1) % 1;
-    const top = H * 0.12, surf = H * 0.72;
+    const top = cy - R * 0.78;          // 滴定管尖
+    const surf = cy + R * 0.62;         // 水面线
     ctx.save();
     ctx.strokeStyle = alpha(pc.ink, 0.4);
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, top); ctx.stroke();
+    ctx.lineWidth = 2 * k;
+    ctx.beginPath(); ctx.moveTo(cx, cy - R * 1.2); ctx.lineTo(cx, top); ctx.stroke();
     // 滴定管 + 水面线
     ctx.strokeStyle = alpha(pc.ink, 0.2 + 0.15 * d);
     ctx.beginPath();
-    ctx.moveTo(cx - 26, 0); ctx.lineTo(cx - 26, top + 90); ctx.lineTo(cx - 6, top);
-    ctx.moveTo(cx + 26, 0); ctx.lineTo(cx + 26, top + 90); ctx.lineTo(cx + 6, top);
-    ctx.moveTo(cx - 320, surf); ctx.lineTo(cx + 320, surf);
+    ctx.moveTo(cx - 26 * k, cy - R * 1.2); ctx.lineTo(cx - 26 * k, top + 90 * k); ctx.lineTo(cx - 6 * k, top);
+    ctx.moveTo(cx + 26 * k, cy - R * 1.2); ctx.lineTo(cx + 26 * k, top + 90 * k); ctx.lineTo(cx + 6 * k, top);
+    ctx.moveTo(cx - 320 * k, surf); ctx.lineTo(cx + 320 * k, surf);
     ctx.stroke();
     let dr = 0, dy = top;
-    if (p < 0.42) { dr = 3 + 12 * (p / 0.42); dy = top + dr; }
-    else if (p < 0.58) { const u = (p - 0.42) / 0.16; dr = 12; dy = top + 12 + (surf - top) * u * u; }
+    if (p < 0.42) { dr = (3 + 12 * (p / 0.42)) * k; dy = top + dr; }
+    else if (p < 0.58) { const u = (p - 0.42) / 0.16; dr = 12 * k; dy = top + 12 * k + (surf - top) * u * u; }
     if (dr > 0) {
       ctx.fillStyle = alpha(pc.accent, 0.75 * (0.5 + 0.5 * d));
       ctx.beginPath(); ctx.ellipse(cx, dy, dr * 0.7, dr, 0, 0, Math.PI * 2); ctx.fill();
     }
     const q = p < 0.58 ? 0 : (p - 0.58) / 0.42;
     if (q > 0) {
-      const rr = 20 + q * 190;
+      const rr = (20 + q * 190) * k;
       ctx.strokeStyle = alpha(pc.accent, (1 - q) * 0.55 * (0.5 + 0.5 * d));
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2 * k;
       ctx.beginPath(); ctx.ellipse(cx, surf, rr, rr * 0.26, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath(); ctx.ellipse(cx, surf, rr * 0.6, rr * 0.16, 0, 0, Math.PI * 2); ctx.stroke();
     }
@@ -1438,35 +1444,38 @@ const PACKS = {
   },
 
   // ── 信息 / 计算 ──
-  /** 节点图：n 节点 + 近邻连边（缓慢漂移）。o: {n} */
+  /** 节点图：n 节点 + 近邻连边（缓慢漂移）。o: {x, y, r, n} */
   netgraph(ctx, t, e, o = {}) {
     const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 380) * (0.7 + 0.3 * d), k = R / 380;
     const n = o.n ?? 26;
     const pts = [];
     for (let i = 0; i < n; i++) {
       const sd = i * 6.91 + 2.3;
       pts.push([
-        W * (0.1 + 0.8 * hash1(sd)) + Math.sin(t * 0.24 + i * 1.7) * 46,
-        H * (0.14 + 0.72 * hash1(sd + 2)) + Math.cos(t * 0.21 + i * 0.9) * 34,
+        cx + (hash1(sd) - 0.5) * 2 * R + Math.sin(t * 0.24 + i * 1.7) * 46 * k,
+        cy + (hash1(sd + 2) - 0.5) * 2 * R * 0.66 + Math.cos(t * 0.21 + i * 0.9) * 34 * k,
       ]);
     }
     ctx.save();
     ctx.strokeStyle = alpha(pc.ink, 0.12 + 0.14 * d);
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = Math.max(1, 1.2 * k);
     ctx.beginPath();
+    const lim = 360 * k;
     for (let i = 0; i < n; i++) {
       const a = pts[i];
       for (let j = i + 1; j < n; j++) {
         const b = pts[j];
         const dx = a[0] - b[0], dy = a[1] - b[1];
-        if (dx * dx + dy * dy < 360 * 360) { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+        if (dx * dx + dy * dy < lim * lim) { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
       }
     }
     ctx.stroke();
     ctx.fillStyle = alpha(pc.accent, 0.6 + 0.3 * d);
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
-      const r = 4 + 4 * hash1(i * 3.3 + 5);
+      const r = Math.max(1.2, (4 + 4 * hash1(i * 3.3 + 5)) * k);
       const bob = 0.75 + 0.25 * Math.sin(t * 1.6 + i * 1.1);
       ctx.moveTo(pts[i][0] + r * bob, pts[i][1]);
       ctx.arc(pts[i][0], pts[i][1], r * bob, 0, Math.PI * 2);
@@ -1566,24 +1575,27 @@ const PACKS = {
   },
 
   // ── 气象 / 地球 ──
-  /** 风场：n 条弯曲流线横流。o: {n} */
+  /** 风场：n 条弯曲流线横流。o: {x, y, r, n} */
   windfield(ctx, t, e, o = {}) {
     const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 300) * (0.7 + 0.3 * d), k = R / 300;
     const n = o.n ?? 26;
+    const halfW = R * 1.6;
     ctx.save();
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = Math.max(1, 1.6 * k);
     for (let i = 0; i < n; i++) {
       const sd = i * 5.17 + 0.6;
-      const y0 = H * (0.08 + 0.84 * hash1(sd));
-      const x0 = ((hash1(sd + 2) * (W + 400) + t * (40 + hash1(sd + 4) * 60)) % (W + 400)) - 200;
-      const len = 90 + hash1(sd + 6) * 130;
-      const amp = 16 + hash1(sd + 8) * 22;
+      const y0 = cy + (hash1(sd) - 0.5) * 2 * R * 0.8;
+      const len = (90 + hash1(sd + 6) * 130) * k;
+      const x0 = cx - halfW - len + ((hash1(sd + 2) * (2 * halfW + 2 * len) + t * (40 + hash1(sd + 4) * 60) * k) % (2 * halfW + 2 * len));
+      const amp = (16 + hash1(sd + 8) * 22) * k;
       ctx.strokeStyle = alpha(i % 3 ? pc.ink : pc.accent, 0.14 + 0.2 * d);
       ctx.beginPath();
-      for (let k = 0; k <= 14; k++) {
-        const u = k / 14;
+      for (let j = 0; j <= 14; j++) {
+        const u = j / 14;
         const x = x0 + u * len, y = y0 + Math.sin(u * 3.2 + t * 0.9 + i) * amp;
-        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.stroke();
     }
@@ -1778,12 +1790,14 @@ const PACKS = {
   },
 
   // ── 影音 / 印刷 / 生活 ──
-  /** 半调网点：错列点阵，点径随位置波荡。o: {cols, rows} */
+  /** 半调网点：错列点阵，点径随位置波荡。o: {x, y, r, cols, rows} */
   halftone(ctx, t, e, o = {}) {
     const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const ox = (o.x ?? 0.5) * W, oy = (o.y ?? 0.5) * H;
+    const Rx = (o.r ?? 380) * (0.7 + 0.3 * d), Ry = Rx * 0.62, k = Rx / 380;
     const cols = o.cols ?? 22, rows = o.rows ?? 13;
-    const mx = W * 0.08, my = H * 0.1;
-    const dx = (W - mx * 2) / (cols - 1), dy = (H - my * 2) / (rows - 1);
+    const mx = ox - Rx, my = oy - Ry;
+    const dx = (2 * Rx) / (cols - 1), dy = (2 * Ry) / (rows - 1);
     ctx.save();
     ctx.fillStyle = alpha(pc.ink, 0.26 + 0.26 * d);
     ctx.beginPath();
@@ -1791,8 +1805,8 @@ const PACKS = {
       for (let i = 0; i < cols; i++) {
         const x = mx + i * dx + (j % 2 ? dx / 2 : 0);
         const y = my + j * dy;
-        const k = 0.5 + 0.5 * Math.sin((i - j) * 0.3 + t * 1.1);
-        const r = 1.5 + 9 * k * (0.5 + 0.5 * d);
+        const kk = 0.5 + 0.5 * Math.sin((i - j) * 0.3 + t * 1.1);
+        const r = (1.5 + 9 * kk * (0.5 + 0.5 * d)) * k;
         ctx.moveTo(x + r, y);
         ctx.arc(x, y, r, 0, Math.PI * 2);
       }

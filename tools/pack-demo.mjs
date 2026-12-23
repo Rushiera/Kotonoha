@@ -35,8 +35,9 @@ try {
     }, [name, t, label]);
 
   const TIMES = [2.9, 2.1, 3.7, 4.5];
-  let det = 0, mot = 0;
-  const detMiss = [], motMiss = [];
+  let det = 0, mot = 0, tvis = 0;
+  const detMiss = [], motMiss = [], tmiss = [];
+  const TILE_MIN = 0.002;   // tile 框内非底色像素占比下限（150×110 框）
   const tiles = [];
   for (const name of names) {
     const a = await grab(name, 2.9, false);
@@ -47,6 +48,8 @@ try {
       if ((await grab(name, tt, false)) !== a) { moved = true; break; }
     }
     if (moved) mot++; else motMiss.push(name);
+    const cov = await page.evaluate(([n, tt]) => window.__packdemo.tileCoverage(n, tt), [name, 2.9]);
+    if (cov >= TILE_MIN) tvis++; else tmiss.push(`${name}(${cov})`);
     tiles.push(await grab(name, 2.9, true));
   }
 
@@ -67,10 +70,11 @@ try {
   if (code !== 0) throw new Error('sheet ffmpeg exit ' + code);
 
   const n = names.length;
-  console.log(`[pack-demo] 总数 ${all} · 本次 ${n} · 确定性 ${det}/${n} · 变帧 ${mot}/${n} · sheet ${(fs.statSync(SHEET).size / 1024).toFixed(1)} KB → out/packs-sheet.png`);
+  console.log(`[pack-demo] 总数 ${all} · 本次 ${n} · 确定性 ${det}/${n} · 变帧 ${mot}/${n} · tile 可见 ${tvis}/${n} · sheet ${(fs.statSync(SHEET).size / 1024).toFixed(1)} KB → out/packs-sheet.png`);
   if (detMiss.length) console.log(`[pack-demo] 确定性失败: ${detMiss.join(', ')}`);
   if (motMiss.length) console.log(`[pack-demo] 变帧失败: ${motMiss.join(', ')}`);
-  if (det !== n || mot !== n || errors.length) process.exitCode = 1;
+  if (tmiss.length) console.log(`[pack-demo] tile 空/过淡（<${TILE_MIN}）: ${tmiss.join(', ')}`);
+  if (det !== n || mot !== n || tmiss.length || errors.length) process.exitCode = 1;
 } finally {
   await browser.close();
   server.close();

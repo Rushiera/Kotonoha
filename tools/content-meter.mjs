@@ -1,7 +1,8 @@
 // content-meter.mjs — 内容量级计量（宣传片「内容 ×N」的判据面）。
-//   node tools/content-meter.mjs [--step 0.25] [--json out/content-meter.json]
+//   node tools/content-meter.mjs [--step 0.25] [--json out/content-meter.json] [--baseline out/content-meter-v22.json] [--shots]
 // 量什么：镜数 / 平均单镜时长 / 文案条数（pick text record 去重 key）/ pack 实例（K.pack 调用次数）/
 //         每采样平均 pack 数 · 峰值。口径 = 与 check 同源（同一 preview export 页、同渲染面）。
+// --baseline <json>：与基线逐项对照（值 → 值 ×倍数）；--shots：打 shot id 表（id / start–end / len）。
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +12,8 @@ const argv = process.argv.slice(2);
 const arg = (n, def) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : def; };
 const STEP = +arg('step', 0.25);
 const OUT = arg('json', '');
+const BASELINE = arg('baseline', '');
+const SHOTS = argv.includes('--shots');
 
 const { server, url } = await startServer({ port: 5185 });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -81,8 +84,29 @@ try {
     const p = path.isAbsolute(OUT) ? OUT : path.join(ROOT, OUT);
     fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, JSON.stringify(out, null, 2));
+    console.log(`[content-meter] ${out.shots} 镜 · ${out.duration}s · step ${out.step} · textKeys ${out.textKeys} (recs/sample ${out.textRecsPerSample} · max ${out.textRecsMax}) · packCalls ${out.packCallsTotal} (${out.packCallsPerSample}/sample · max ${out.packCallsMax} · distinct ${out.packDistinct}) → ${path.relative(ROOT, p)}`);
+  } else {
+    console.log(JSON.stringify(out, null, 2));
   }
-  console.log(JSON.stringify(out, null, 2));
+
+  // --baseline：逐项对照（值 → 值 ×倍数）
+  if (BASELINE) {
+    const bp = path.isAbsolute(BASELINE) ? BASELINE : path.join(ROOT, BASELINE);
+    const base = JSON.parse(fs.readFileSync(bp, 'utf8'));
+    const keys = ['shots', 'shotLenAvg', 'timelinePerShot', 'textKeys', 'textRecsPerSample', 'textRecsMax', 'packCallsTotal', 'packCallsPerSample', 'packCallsMax', 'packDistinct'];
+    console.log(`\n[content-meter] vs 基线 ${path.relative(ROOT, bp)}`);
+    for (const k of keys) {
+      if (base[k] == null) continue;
+      const b = +base[k], c = +out[k];
+      const x = b ? `×${(c / b).toFixed(2)}` : '—';
+      console.log(`  ${k.padEnd(20)} ${String(base[k]).padStart(7)} → ${String(out[k]).padStart(7)}  ${x}`);
+    }
+  }
+  // --shots：shot id 表
+  if (SHOTS) {
+    console.log(`\n[content-meter] shots ${out.shotList.length}`);
+    for (const s of out.shotList) console.log(`  ${s.id.padEnd(18)} ${s.start.toFixed(2)}–${s.end.toFixed(2)}  (${(s.end - s.start).toFixed(2)} s)`);
+  }
 } finally {
   await browser.close();
   server.close();

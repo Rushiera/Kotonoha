@@ -4,6 +4,7 @@
 //   node tools/export.mjs --out out/m3.mp4 --audio <wav>        （音轨混流；也可写 config.audio {file,start}）
 //   node tools/export.mjs --sheet out/m2-sheet.png --times 0,0.5,1,1.6,2.5,4.9 [--cols 3]
 //   node tools/export.mjs --sheet out/qa.png --from 0 --to 5 --step 1
+//   node tools/export.mjs --sheet out/by-shot.png --by-shot [--cols 8]   （每镜取中点一格；可配 --from/--to 限窗）
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -83,6 +84,12 @@ try {
   let ffArgs;
   if (SHEET) {
     if (arg('times')) times = arg('times').split(',').map(Number);
+    else if (argv.includes('--by-shot')) {
+      // 每镜中点一格（读出口页的 shot 清单；--from/--to 限窗）
+      const shots = await page.evaluate(() => window.__preview.shots);
+      const f0 = +arg('from', 0), f1 = +arg('to', duration);
+      times = shots.filter((s) => s.end > f0 && s.start < f1).map((s) => +(((Math.max(s.start, f0) + Math.min(s.end, f1)) / 2)).toFixed(3));
+    }
     else {
       times = [];
       for (let t = +arg('from', 0); t <= +arg('to', duration) + 1e-6; t += +arg('step', 1)) times.push(+t.toFixed(4));
