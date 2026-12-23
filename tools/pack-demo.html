@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>pack demo — 学科印象 34</title>
+<style>html,body{margin:0;background:#0a0a0a}canvas{display:block;width:480px;height:270px}</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<script type="module">
+// 学科印象 pack 画廊（2026-12-23 v2.49）：34 个新 pack 一格一个。
+// 由 tools/pack-demo.mjs 驱动：确定性 / 变帧实测 + out/packs-sheet.png（6 列 × 6 行）。
+import { K } from '../src/engine/kit.js';
+
+const cfg = await (await fetch('../config.json')).json();
+const W = cfg.canvas.width, H = cfg.canvas.height;
+const canvas = document.getElementById('view');
+canvas.width = W; canvas.height = H;
+const ctx = canvas.getContext('2d');
+const e = { W, H, cfg };
+const p = cfg.palette, f = cfg.fonts;
+
+const NAMES = [
+  'eclipse', 'nebula', 'pulsar', 'magnet',
+  'lissajous', 'rose', 'moire', 'contour',
+  'helix', 'neuron', 'cell', 'vein',
+  'molecule', 'lattice', 'bubble', 'drop',
+  'netgraph', 'packet', 'commitgraph', 'attn',
+  'windfield', 'snow', 'lightning', 'vortex',
+  'gear', 'blueprint', 'truss', 'candles',
+  'halftone', 'filmstrip', 'radar', 'hourglass', 'stave', 'metronome',
+];
+
+function clear() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = p.ground;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function render(name, t, label = true) {
+  clear();
+  ctx.save();
+  K.pack(name, ctx, t, e, { d: 0.85 });
+  ctx.restore();
+  if (label) {
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = p.ink;
+    ctx.font = `600 34px ${f.sans}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(name, 40, 32);
+    ctx.restore();
+  }
+}
+
+render(NAMES[0], 1.3);
+window.__packdemo = {
+  ready: true,
+  names: NAMES,
+  all: K.PACK_NAMES.length,
+  render,
+  blank: () => { clear(); return canvas.toDataURL('image/png'); },
+  toDataURL: () => canvas.toDataURL('image/png'),
+};
+</script>
+</body>
+</html>

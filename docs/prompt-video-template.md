@@ -124,7 +124,7 @@ K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换
 
 ### 3.8 小 skill 包 `K.pack`（一行叠一整组层；详表与 opts → §5.1）
 
-`K.pack(name, ctx, t, { W, H, cfg }, { d, … })` — 返回可选 fx token。**九类 37 个**：
+`K.pack(name, ctx, t, { W, H, cfg }, { d, … })` — 返回可选 fx token。**71 个（九类 37 + 学科印象 34）**：
 
 - 环境 4：`sea` · `stars` · `grid` · `dust`
 - 线 4：`wave` · `pulse` · `crack` · `ladder`
@@ -135,8 +135,9 @@ K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换
 - 几何 7：`tunnel` · `chevrons` · `spiral` · `arcs` · `crosses` · `eq` · `dotfloor`
 - 光 2：`flare` · `spot`
 - 纹理 1：`stripes` · 事件 1：`slash`
+- **学科印象 34**（v2.49 · 各领域 / 学科 / 场景的印象，详表 §5.1）：天文物理 `eclipse` `nebula` `pulsar` `magnet` · 数理 `lissajous` `rose` `moire` `contour` · 生命 `helix` `neuron` `cell` `vein` · 化学 `molecule` `lattice` `bubble` `drop` · 信息 `netgraph` `packet` `commitgraph` `attn` · 气象 `windfield` `snow` `lightning` `vortex` · 工程 `gear` `blueprint` `truss` `candles` · 影音 `halftone` `filmstrip` `radar` `hourglass` `stave` `metronome`
 
-纪律：一个 pack 内部不按 `d` 条件性增减 record（`t=1 vs t=3` 键稳）；`burst` 的 flash 不要 spread 进返回值（阶跃 → check jump）；换段换词汇（一段一个主导类别）；快切（<1 s/镜）要留常驻 amb 保持「still 不触发」。参数以 `src/engine/kit.js` 为准。
+纪律：一个 pack 内部不按 `d` 条件性增减 record（`t=1 vs t=3` 键稳）；`burst` 的 flash 不要 spread 进返回值（阶跃 → check jump）；换段换词汇（一段一个主导类别）；快切（<1 s/镜）要留常驻 amb 保持「still 不触发」。参数以 `src/engine/kit.js` 为准；改过 pack → `node tools/pack-demo.mjs`（34 学科 pack 确定 34/34 + 变帧 34/34 + `out/packs-sheet.png`）。
 
 ### 3.9 three.js 3D 层（可选 · 要真 3D 时；详 → §5.6）
 
@@ -241,7 +242,7 @@ node tools/server.mjs                     # → http://127.0.0.1:5173/preview.ht
 `K.pack(name, ctx, t, { W, H, cfg }, opts)` — 调一行就叠一整组画面层，返回可选 fx token。
 `opts.d` = 密度 0..1（不传 = 1）；`opts.x / gx / y` = 锚位（0..1 比例，默认 0.5）。
 
-**五类 23 个**（2026-12-17 扩：线 / 形 / 光轨 14 个新类别 —— 换段换词汇，别五段一个样；**v3 再 +14 → 37 个九类，分类见 §3.8**）：
+**五类 23 个**（2026-12-17 扩：线 / 形 / 光轨 14 个新类别 —— 换段换词汇，别五段一个样；**v3 再 +14 → 37 个九类，分类见 §3.8**；**v2.49 再 +34 学科印象 → 71 个**，表见下）：
 
 | 类 | pack | 一整套什么 | 常用 opts |
 |:--|:--|:--|:--|
@@ -272,6 +273,47 @@ node tools/server.mjs                     # → http://127.0.0.1:5173/preview.ht
 **纪律**：一个 pack 内部不要按 `d` 条件性增减 record（`t=1 vs t=3` 要键稳）；d 只缩 alpha / n，不剪 call。
 要叠两层就调两次（例：`K.pack('sea', …)` + `K.pack('beam', …)`）。
 **选类**：一段一个主导类别（段 2 线/轨 · 段 3 形/线 · 段 4 裂纹/碎片 · 段 5 六边形 · 段 6 放射/轨道），同段里同类混排、跨段不重复——「换段换词汇」是反「复用感高」的判据。
+
+**学科印象 34 个**（v2.49 · 2026-12-23）——各领域 / 学科 / 场景的印象；创意清单 → `notes/pack-impressions-2026-12-23.md`；一览 → `out/packs-sheet.png`（`node tools/pack-demo.mjs`）：
+
+| 类 | pack | 一整套什么 | 常用 opts |
+|:--|:--|:--|:--|
+| 天文 | `eclipse` | 日食：暗盘 + 日冕丝 + 钻环光点 | `{ x, y, r }` |
+| 天文 | `nebula` | 星云：n 团软光雾 + 星尘 | `{ n, r }` |
+| 天文 | `pulsar` | 脉冲星：双锥光束旋转 + 脉冲环 | `{ x, y, r, speed, beat }` |
+| 天文 | `magnet` | 偶极磁力线（双侧）+ 磁极 | `{ x, y, r, n }` |
+| 数理 | `lissajous` | 利萨如曲线（横纵频率比） | `{ x, y, r, a, b, speed }` |
+| 数理 | `rose` | 玫瑰线花瓣（r=cos(kθ)） | `{ x, y, r, k, speed }` |
+| 数理 | `moire` | 摩尔纹（两套偏心同心圆干涉） | `{ x, y, n, step, off }` |
+| 数理 | `contour` | 等高线（噪声闭合圈）+ 峰点 | `{ x, y, n, r }` |
+| 生命 | `helix` | DNA 双螺旋 + 横档 | `{ x, y, r, n, span, speed }` |
+| 生命 | `neuron` | 神经元：胞体 + 树突 + 轴突脉冲 | `{ x, y, r }` |
+| 生命 | `cell` | 细胞分裂（两球缢裂 + 核） | `{ x, y, r }` |
+| 生命 | `vein` | 叶脉（主脉 + 成对侧脉） | `{ x, y, r, n }` |
+| 化学 | `molecule` | 分子球棍（椭圆轨道投影） | `{ x, y, r, n }` |
+| 化学 | `lattice` | 晶格点阵（绕 Y 转 + 三向棱） | `{ x, y, cols, rows, layers, r }` |
+| 化学 | `bubble` | 反应气泡（上升圆） | `{ n }` |
+| 化学 | `drop` | 滴定：悬滴 → 坠落 → 涟漪 | `{ x, period }` |
+| 信息 | `netgraph` | 节点图（近邻连边 + 漂移） | `{ n }` |
+| 信息 | `packet` | 包流（三轨 + 移动方块） | `{ y, n, r }` |
+| 信息 | `commitgraph` | 提交图（三 lane + 点 + 分支线） | `{ x, y, n, period }` |
+| 信息 | `attn` | 注意力：两层节点的加权连线 | `{ x, y, r, n }` |
+| 气象 | `windfield` | 风场：弯曲流线 | `{ n }` |
+| 气象 | `snow` | 落雪（漂移点） | `{ n }` |
+| 气象 | `lightning` | 闪电（周期 14% 可见 · 返回 flash） | `{ at, period, seed, x }` |
+| 气象 | `vortex` | 涡旋（螺旋臂收卷） | `{ x, y, r, n }` |
+| 工程 | `gear` | 两只咬合齿轮（齿形轮廓） | `{ x, y, r }` |
+| 工程 | `blueprint` | 图纸网格 + 图框 + 刻度 + 扫描线 | `{ x, y, w, h }` |
+| 工程 | `truss` | 三角桁架 + 节点亮点 | `{ x, y, w, h, n }` |
+| 工程 | `candles` | K 线烛柱（横向滚动） | `{ x, y, w, h, n }` |
+| 影音 | `halftone` | 半调网点（点径波荡） | `{ cols, rows }` |
+| 影音 | `filmstrip` | 胶片齿孔 + 窗格滚动 | `{ y, h }` |
+| 影音 | `radar` | 雷达圈 + 十字轴 + 扫描扇 + 回波 | `{ x, y, r }` |
+| 影音 | `hourglass` | 沙漏（落沙 + 上下积沙） | `{ x, y, r }` |
+| 影音 | `stave` | 五线谱 + 流动音符 | `{ x, y, w, n }` |
+| 影音 | `metronome` | 节拍器（摆杆 + 刻度弧） | `{ x, y, r, hz }` |
+
+注意两条：`lightning` 是**事件类**（只在 `at + k·period` 起 14% 周期里画，其余返回 undefined → 取景/取 t 要落进窗口，或当 event 只用于爆点）；`drop` 周期 2.4 s，低帧率取景会撞同相位。改过 34 个中任一个 → `node tools/pack-demo.mjs`（`TIMES = [2.9, 2.1, 3.7, 4.5]` 多时刻比帧，防周期混叠）。
 
 ### 5.2 密度过渡（`K.curve`）
 
