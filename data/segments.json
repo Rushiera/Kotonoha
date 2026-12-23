@@ -1,8 +1,15 @@
 [
-  { "n": 1, "name": "捞起", "start": 0, "end": 56 },
-  { "n": 2, "name": "她的猫", "start": 56, "end": 110 },
-  { "n": 3, "name": "怎么想", "start": 110, "end": 164 },
-  { "n": 4, "name": "我会错", "start": 164, "end": 226 },
-  { "n": 5, "name": "留下什么", "start": 226, "end": 280 },
-  { "n": 6, "name": "成为什么", "start": 280, "end": 340 }
+  { "n": 1, "name": "开场", "start": 0, "end": 6 },
+  { "n": 2, "name": "定义", "start": 6, "end": 15 },
+  { "n": 3, "name": "一个镜头", "start": 15, "end": 27 },
+  { "n": 4, "name": "纯函数", "start": 27, "end": 36 },
+  { "n": 5, "name": "37 pack", "start": 36, "end": 54 },
+  { "n": 6, "name": "3D 层", "start": 54, "end": 64 },
+  { "n": 7, "name": "字效", "start": 64, "end": 72 },
+  { "n": 8, "name": "转场 fx", "start": 72, "end": 82 },
+  { "n": 9, "name": "pick", "start": 82, "end": 94 },
+  { "n": 10, "name": "音频", "start": 94, "end": 100 },
+  { "n": 11, "name": "导出", "start": 100, "end": 108 },
+  { "n": 12, "name": "质量", "start": 108, "end": 114 },
+  { "n": 13, "name": "收尾", "start": 114, "end": 120 }
 ]
