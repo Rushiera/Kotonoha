@@ -47,7 +47,7 @@
 | 3 | 一行 | 17–27 | p3-edit (17–27) | 左编辑器 8 行 + 右预览；4.6 s 改 `size: 140→220`、6.7 s 改 `color: ink→accent`（预览实时跟着变）· 扫描线 + 光标 | 改一行。 / 全片跟着变。 |
 | 4 | 任意 t | 27–37 | p4-seek (27–32) | 0–120 时间轴 + 光标每 0.5 s 跳 10 个 t 值（0 / 112.4 / 33.7 / …），大数字跟着跳 | 倒着放。跳着放。 |
 | 4 | | | p4-wins (32–37) | 3 个小窗同时展示 t=12.5 / 63.0 / 108.7 的静态帧（各有扫描线在动） | 任意 seek · 任意并发 / 同一帧，永远是同一帧。 |
-| 5 | 词 | 37–56 | p5-tunnel / eclipse / helix / lissajous / radar / pulsar / vortex / magnet | 8 词快切（每 2.3 s 一个）· 每镜：pack 画面 + 大词（mono 148px）+ 编号 01/08 · 前 4 旧 + 后 4 学科印象 | 71 个词。八域。一行调用。 |
+| 5 | 词 | 37–56 | p5-tunnel / eclipse / helix / lissajous / radar / pulsar / vortex / magnet | 8 词快切（每 2.3 s 一个）· 每镜：pack 画面 + 大词（mono 148px）+ 编号 01/08 · 1 旧（tunnel）+ 7 学科印象 | 71 个词。八域。一行调用。 |
 | 6 | 两条路 | 56–66 | p6-tunnel / p6-stars / p6-grid | 左右分屏：左 2D pack（tunnel/stars/grid）· 右 three.js 3D 同名层（缩到右半屏）· 中间白线 | 同一个效果，两条路。 / 同名 · 同帧 · 两条路。 |
 | 7 | 字 | 66–74 | p7-slam (66–68) | textSlam：300px「写」砸下 + rings | （标签 textSlam） |
 | 7 | | | p7-wipe (68–70) | textWipe：ltr「一句一句，写出来」+ rtl「再从右回来」 | — |
