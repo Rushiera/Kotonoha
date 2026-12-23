@@ -1,15 +1,15 @@
-// act5.js — 「Kotonoha 宣传片」v2 · 段 11–13：渲染墙 / 质检 / 终点（103–120 s）
+// act5.js — 「Kotonoha 宣传片」v2 · 段 11–13：渲染墙 / 质检 / 终点（106–120 s）
 import { K } from '../../engine/kit.js';
 import { chrome, rawText, corners, MONO } from './util.js';
 
-export const S11 = { id: 's11', n: 11, name: '渲染墙', start: 103, end: 110 };
+export const S11 = { id: 's11', n: 11, name: '渲染墙', start: 106, end: 110 };
 export const S12 = { id: 's12', n: 12, name: '质检', start: 110, end: 115 };
 export const S13 = { id: 's13', n: 13, name: '终点', start: 115, end: 120 };
 
 const { clamp, lerp, prog, easeOutCubic, easeInOutCubic, hash1, alpha } = K;
 
-// ── 段 11 · 渲染墙（103–110）────────────────────────────────────
-export function buildS11(env, t0 = 103) {
+// ── 段 11 · 渲染墙（106–110）────────────────────────────────────
+export function buildS11(env, t0 = 106) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
   const fm = MONO;
@@ -17,7 +17,7 @@ export function buildS11(env, t0 = 103) {
 
   const local = [
     K.shot({
-      id: 'p11-wall', start: 0, end: 7.0, fadeIn: 0.25, fadeOut: 0.4,
+      id: 'p11-wall', start: 0, end: 4.0, fadeIn: 0.25, fadeOut: 0.4,
       draw(ctx, t) {
         const gt = t0 + t;
         const cols = 4, rows = 4, tw = 380, th = 170, gx = 20, gy = 16;
@@ -68,13 +68,13 @@ export function buildS11(env, t0 = 103) {
             ctx.stroke();
           }
           // 进度条：各格错开
-          const pr = clamp((t - (0.3 + (i % 4) * 0.25)) / 3.2);
+          const pr = clamp((t - (0.3 + (i % 4) * 0.25)) / 2.6);
           ctx.fillStyle = alpha(p.accent, 0.8);
           ctx.fillRect(bx + tw - 90, by + th - 12, 80 * pr, 4);
           ctx.restore();
         }
         rawText(ctx, `13 段 × 4 窗口`, W / 2, 180, { fonts: fm, size: 42, weight: 700, color: alpha(p.accent, 0.9) });
-        K.textFlow(ctx, '一起渲，再拼起来。', W / 2, 140, t, 0.4, 6.7, { fonts: f, size: 52, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.5, dOut: 0.3 });
+        K.textFlow(ctx, '一起渲，再拼起来。', W / 2, 140, t, 0.4, 3.8, { fonts: f, size: 52, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.5, dOut: 0.3 });
         chrome(ctx, gt, cfg, W, H);
       },
     }),

@@ -59,9 +59,9 @@
 | 9 | | | p9-line (88.4–92) | 左元素（角框）↔ 右代码窗（4–5 行高亮）虚线连接（dash 在走） | 点它，回到那一行。 |
 | 9 | | | p9-nudge (92–96) | Alt+→ 步进：dx 0→8→16→24，元素真的右移；右侧 `dx = +24` 大字 + 4 格刻度 | 改一个数。画面跟着走。 |
 | 9 | | | p9-end (96–98) | 大字 slam ×2 + 底部 8 个候选框架名 | 8 个候选框架 / 0 个有这一层。 |
-| 10 | 声 | 98–103 | p10-score (98–101) | 160 个音符块按 hash 排 + 播放头扫过（扫过的变 accent） | 声音，也是写出来的。 |
-| 10 | | | p10-wav (101–103) | theme.js → synth.mjs → wav 三段框 + 频谱条 | — |
-| 11 | 渲染墙 | 103–110 | p11-wall (103–110) | 4×4 十六小窗各自跑 mini 画面（柱 / 环 / 点阵 / 波）+ 各自进度条 | 一起渲，再拼起来。 |
+| 10 | 声 | 98–106 | p10-tracks (98–103.4) | **五轨**（一行一乐器）：pad 铺底 / bass 低音 / pluck 拨弦 / bell 钟 / hat 踩镲 · 每行 8 小节音符块 + 播放头扫过（走过变亮）· 每轨电平条 | 一个乐器，一条音轨。 |
+| 10 | | | p10-mix (103.4–106) | 五轨 chip（pad · bass · pluck · bell · hat）→ 频谱 bars → `theme.js → synth.mjs → promo-score.wav` | 混成一条。 |
+| 11 | 渲染墙 | 106–110 | p11-wall (106–110) | 4×4 十六小窗各自跑 mini 画面（柱 / 环 / 点阵 / 波）+ 各自进度条 | 一起渲，再拼起来。 |
 | 12 | 质检 | 110–115 | p12-qa (110–115) | 4 行 scorecard：check 0 notes · pick-selftest 15/15 · three-selftest 15/15 · smoke 12/12 · 打勾 | 它会自己查自己。 |
 | 13 | 终点 | 115–120 | p13-end (115–120) | t 走到 120.000 →「到站。」→ Kotonoha 200px 砸下 → 用代码出片 → github | 到站。 / 用代码出片。 |
 
@@ -84,7 +84,7 @@
 - `node tools/check.mjs --step 0.2` → 600 采样 · 0 notes
 - `node tools/check.mjs --step 0.1` → 1200 采样 · 0 notes
 - `node tools/pick-selftest.mjs` → 15 / 15 PASS
-- sheet：`out/promo2-sheet1.png`（12 格）· `out/promo2-sheet2.png`（18 格）· `out/promo2-sheet3.png`（18 格）——目视通过
+- sheet：`out/promo2-sheet1.png`（12 格）· `out/promo2-sheet2.png`（18 格）· `out/promo2-sheet3.png`（18 格）——目视通过 · v2.48 加 `out/promo2-sheet4.png`（12 格 · 段 10 五轨 + 段 11）目视通过
 - 本轮未导出 mp4（依交付惯例：默认 preview；mp4 等 Rushiera 明确要文件时）
 
 ## 六 待她判

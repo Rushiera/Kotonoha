@@ -1,4 +1,4 @@
-// act4.js — 「Kotonoha 宣传片」v2 · 段 9–10：拾取 pick / 声（82–103 s）
+// act4.js — 「Kotonoha 宣传片」v2 · 段 9–10：拾取 pick / 声（82–106 s）
 import { K } from '../../engine/kit.js';
 import { chrome, rawText, corners, breathe, MONO } from './util.js';
 
@@ -220,68 +220,112 @@ export function buildS9(env, t0 = 82) {
   return K.shiftShots(local, t0);
 }
 
-// ── 段 10 · 声（98–103）─────────────────────────────────────────
+// ── 段 10 · 声（98–106 · 五轨 → 混成一条）───────────────────────
 export function buildS10(env, t0 = 98) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
   const fm = MONO;
   const e = { W, H, cfg };
 
+  // 五条音轨 = theme.js 的五个声部（一个乐器一条 · 名字照 theme.js）
+  const TRACKS = [
+    { name: 'pad', zh: '铺底', kind: 0 },
+    { name: 'bass', zh: '低音', kind: 1 },
+    { name: 'pluck', zh: '拨弦', kind: 2 },
+    { name: 'bell', zh: '钟', kind: 3 },
+    { name: 'hat', zh: '踩镲', kind: 4 },
+  ];
+  const BAR_W = 180;
+  // 一小节里该轨的音符块（dx, w）—— 对应 theme.js 的节奏型
+  const notesOf = (kind, b) => {
+    if (kind === 0) return [[4, 172]];
+    if (kind === 1) return [[4, 162]];
+    if (kind === 2) return [[4, 22], [49, 22], [94, 22], [139, 22]];
+    if (kind === 3) return (b % 4 === 0) ? [[4, 90]] : [];
+    return [[41, 8], [86, 8], [131, 8], [176, 8]];
+  };
+
   const local = [
     K.shot({
-      id: 'p10-score', start: 0, end: 3.0, fadeIn: 0.25, fadeOut: 0.25,
+      id: 'p10-tracks', start: 0, end: 5.4, fadeIn: 0.25, fadeOut: 0.25,
       draw(ctx, t) {
         const gt = t0 + t;
-        // 谱面：音符块（同一 path）+ 播放头扫过
-        const head = 120 + (t / 3.0) * 1680;
-        for (let pass = 0; pass < 2; pass++) {
-          ctx.save();
-          ctx.fillStyle = pass ? alpha(p.accent, 0.85) : alpha(p.ink, 0.3);
-          ctx.beginPath();
-          for (let i = 0; i < 160; i++) {
-            const sd = i * 5.71 + 0.9;
-            const x = 120 + hash1(sd) * 1680;
-            const row = Math.floor(hash1(sd + 3) * 8);
-            const y = 330 + row * 44;
-            const on = x < head;
-            if ((pass === 1) !== on) continue;
-            ctx.rect(x, y, 26, 12);
+        K.textFlow(ctx, '一个乐器，一条音轨。', W / 2, 150, t, 0.3, 5.1, { fonts: f, size: 52, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.3 });
+
+        const x0 = 300, x1 = 1740, y0 = 230, rh = 148;
+        // 8 小节竖线
+        ctx.save();
+        ctx.strokeStyle = alpha(p.ink, 0.12);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let b = 0; b <= 8; b++) {
+          const bx = x0 + b * BAR_W;
+          ctx.moveTo(bx, y0); ctx.lineTo(bx, y0 + rh * 5 - 20);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // 播放头：约 5.3 s 走完 8 小节
+        const ph = (t * 0.19) % 1;
+        const hx = x0 + ph * (x1 - x0);
+
+        for (let i = 0; i < TRACKS.length; i++) {
+          const tr = TRACKS[i];
+          const ry = y0 + i * rh;
+          // 乐器名（左）· 中文小注
+          K.textFade(ctx, tr.name, 70, ry + 60, t, 0.3 + i * 0.22, 5.3, { fonts: fm, size: 54, weight: 700, color: p.ink, align: 'left', dIn: 0.25, dOut: 0.25 });
+          K.textFade(ctx, tr.zh, 70, ry + 100, t, 0.4 + i * 0.22, 5.3, { fonts: f, size: 28, weight: 500, color: alpha(p.ink, 0.5), align: 'left', dIn: 0.25, dOut: 0.25 });
+          // 音符块：两遍（没走到 = 暗 · 走到 = 亮）
+          for (let pass = 0; pass < 2; pass++) {
+            ctx.save();
+            ctx.fillStyle = pass ? p.accent : alpha(p.ink, 0.22);
+            ctx.beginPath();
+            for (let b = 0; b < 8; b++) {
+              for (const [dx, w] of notesOf(tr.kind, b)) {
+                const bx = x0 + b * BAR_W + dx;
+                const on = bx + w <= hx;
+                if ((pass === 1) !== on) continue;
+                const hh = tr.kind === 4 ? 10 : 26;
+                ctx.rect(bx, ry + 46, w, hh);
+              }
+            }
+            ctx.fill();
+            ctx.restore();
           }
-          ctx.fill();
+          // 每轨一个电平条（在响 · 呼吸）
+          const lv = 0.35 + 0.5 * Math.abs(Math.sin(t * (1.2 + i * 0.35) + i));
+          ctx.save();
+          ctx.fillStyle = alpha(p.accent, 0.55);
+          ctx.fillRect(1792, ry + 64 - 30 * lv, 8, 30 * lv);
           ctx.restore();
         }
+        // 播放头线
         ctx.save();
-        ctx.fillStyle = p.accent;
-        ctx.fillRect(head - 2, 300, 4, 400);
+        ctx.fillStyle = alpha(p.accent, 0.9);
+        ctx.fillRect(hx - 2, y0 - 10, 4, rh * 5 + 10);
         ctx.restore();
-        K.textFlow(ctx, '声音，也是写出来的。', W / 2, 200, t, 0.3, 2.8, { fonts: f, size: 58, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.25 });
-        rawText(ctx, 'src/audio/theme.js', W / 2, 860, { fonts: fm, size: 38, weight: 600, color: alpha(p.accent, 0.85) });
+        rawText(ctx, '8 小节 · 72 BPM · 5 轨', W / 2, 1000, { fonts: fm, size: 30, weight: 500, color: alpha(p.ink, 0.55) });
         chrome(ctx, gt, cfg, W, H);
       },
     }),
     K.shot({
-      id: 'p10-wav', start: 3.0, end: 5.0, fadeIn: 0.2, fadeOut: 0.3,
+      id: 'p10-mix', start: 5.4, end: 8.0, fadeIn: 0.3, fadeOut: 0.3,
       draw(ctx, t) {
         const gt = t0 + t;
-        // 三段管道：theme.js → synth.mjs → wav
-        const bx = [[260, 'theme.js'], [760, 'synth.mjs'], [1260, 'wav']];
-        for (let i = 0; i < 3; i++) {
-          const [x, nm] = bx[i];
-          const on = clamp((t - (3.15 + i * 0.35)) / 0.3);
+        // 五轨名字（同一行）→ 混成一条
+        for (let i = 0; i < TRACKS.length; i++) {
+          const bx = 120 + i * 344;
+          const on = clamp((t - (5.6 + i * 0.12)) / 0.25);
           ctx.save();
-          ctx.strokeStyle = alpha(i === 2 ? p.accent : p.ink, 0.3 + 0.45 * on);
+          ctx.strokeStyle = alpha(p.ink, 0.25 + 0.3 * on);
           ctx.lineWidth = 2;
-          ctx.strokeRect(x, 300, 400, 130);
+          ctx.strokeRect(bx, 250, 300, 96);
           ctx.restore();
-          K.textFade(ctx, nm, x + 200, 380, t, 3.1 + i * 0.35, 4.9, { fonts: fm, size: 46, weight: 700, color: i === 2 ? p.accent : p.ink, align: 'center', dIn: 0.3, dOut: 0.25 });
-          if (i < 2) {
-            ctx.save();
-            ctx.fillStyle = alpha(p.ink, 0.5 + 0.4 * on);
-            ctx.fillRect(x + 430, 363, 40, 4);
-            ctx.restore();
-          }
+          K.textFade(ctx, TRACKS[i].name, bx + 150, 312, t, 5.6 + i * 0.12, 7.9, { fonts: fm, size: 44, weight: 700, color: i === 0 ? p.accent : p.ink, align: 'center', dIn: 0.25, dOut: 0.25 });
         }
-        K.sh.bars(ctx, t, 300, 800, 56, { bw: 12, gap: 14, h: 200, color: p.accent, a: 0.6 });
+        K.textFlow(ctx, '混成一条。', W / 2, 470, t, 5.9, 7.9, { fonts: f, size: 58, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.3, dOut: 0.25 });
+        K.sh.bars(ctx, t, 300, 860, 56, { bw: 12, gap: 14, h: 220, color: p.accent, a: 0.6 });
+        rawText(ctx, 'theme.js → synth.mjs → promo-score.wav', W / 2, 980, { fonts: fm, size: 32, weight: 600, color: alpha(p.accent, 0.9) });
         chrome(ctx, gt, cfg, W, H);
       },
     }),
