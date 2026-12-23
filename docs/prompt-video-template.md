@@ -139,7 +139,7 @@ K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换
 
 **组合**（v2.2 · Rushiera 2026-12-23）：一个 pack 本身是**一组子元素的词**（做它是为了降认知负载——记 `eclipse` 不记 64 根日冕丝 + 暗盘 + 钻点）；**一镜可叠多个 pack**（主 pack + 副 pack，例 `eclipse + stars`、`helix + dust`、`radar + rings`）——写镜头按「主 + 副」取词，不在一镜里只用一个词。
 
-纪律：一个 pack 内部不按 `d` 条件性增减 record（`t=1 vs t=3` 键稳）；`burst` 的 flash 不要 spread 进返回值（阶跃 → check jump）；换段换词汇（一段一个主导类别）；快切（<1 s/镜）要留常驻 amb 保持「still 不触发」；**快切段 fadeEase 用 `linear`**（smooth 的陡段在 step 0.1 会抓成 jump）；**fade/wipe 帧画在离屏（无 `__pick`）不记 record** → `textSlam`/`textWipe` 的可见窗 = `[start+fadeIn, end−fadeOut]`。参数以 `src/engine/kit.js` 为准；改过 pack → `node tools/pack-demo.mjs`（34 学科 pack 确定 34/34 + 变帧 34/34 + `out/packs-sheet.png`）。
+纪律：一个 pack 内部不按 `d` 条件性增减 record（`t=1 vs t=3` 键稳）；`burst` 的 flash 不要 spread 进返回值（阶跃 → check jump）；换段换词汇（一段一个主导类别）；快切（<1 s/镜）要留常驻 amb 保持「still 不触发」；**快切段 fadeEase 用 `linear`**（smooth 的陡段在 step 0.1 会抓成 jump）；**转场：硬切为底 + 只在换画面的大切点叠化**（v2.3：逐镜 fadeIn/out 出黑 = 看着一直眨眼 → 只在 `SOFT` 列表处 0.6 s crossfade，`promo/index.js` 的 `soften()`）；**v2.3 起 fade/wipe 帧也记 pick record**（frame.js 给离屏 `sctx.__pick = true`）→ 过渡帧的文字可见窗 = 整镜；但重叠时两镜同帧 → 同 call-site 同 text 的 record 以 ordinal 2 出现（短命键 ≥ 0.5 s 才不触发 shortText → 叠化 X ≥ 0.6）；硬切处 jump 靠 `calm`（邻帧 mean）——不够就在邻镜加细颗粒 `K.bg.grain(ctx, t, W, H, { n, a: 0.07 })` 或把该切点进 `SOFT`。参数以 `src/engine/kit.js` 为准；改过 pack → `node tools/pack-demo.mjs`（34 学科 pack 确定 34/34 + 变帧 34/34 + `out/packs-sheet.png`）。内容量级 → `node tools/content-meter.mjs`（镜数 / textKeys / pack 调用）。
 
 ### 3.9 three.js 3D 层（可选 · 要真 3D 时；详 → §5.6）
 

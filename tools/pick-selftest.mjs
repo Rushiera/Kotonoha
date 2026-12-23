@@ -24,10 +24,14 @@ try {
   const r1 = await page.evaluate(() => {
     const p = window.__pick;
     const keysAt = (t) => { window.__preview.setT(t); return p.records.map((r) => r.key).sort(); };
-    const k1 = keysAt(1), k2 = keysAt(3);
+    // v2.3：镜 0.75 s 起 —— t=1 与 t=3 已是两镜（key 集本就不该同）。取「同一镜内」两个时刻。
+    const shots = window.__preview.engine ? window.__preview.engine.shots : [];
+    const sh = shots.find((s) => 1 >= s.start && 1 < s.end);
+    const t2 = +(sh ? Math.min(sh.end - 0.02, 1.2) : 1.2).toFixed(3);
+    const k1 = keysAt(1), k2 = keysAt(t2);
     window.__preview.setT(1.5);
     return {
-      n: k1.length,
+      n: k1.length, t2,
       k1, k2,
       first: p.records[0] && { key: p.records[0].key, op: p.records[0].op, text: p.records[0].text, callsite: p.records[0].callsite },
       allScene: k1.length > 0 && k1.every((k) => k.startsWith('src/scenes/')),
@@ -35,7 +39,7 @@ try {
   });
   check('records exist at t=1', r1.n > 0, `n=${r1.n}`);
   check('call-site key (src/scenes/file:line:col|op|text|ord)', r1.allScene, r1.first && r1.first.key);
-  check('keys stable across frames (t=1 vs t=3)', JSON.stringify(r1.k1) === JSON.stringify(r1.k2), `${r1.k1.length} vs ${r1.k2.length}`);
+  check(`keys stable across frames (t=1 vs t=${r1.t2})`, JSON.stringify(r1.k1) === JSON.stringify(r1.k2), `${r1.k1.length} vs ${r1.k2.length}`);
 
   // 2) hit：标题文字中心 → 命中同一记录
   const r2 = await page.evaluate(() => {

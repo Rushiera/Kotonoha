@@ -69,3 +69,28 @@ export function corners(ctx, x0, y0, x1, y1, { color = '#ff5b2e', lw = 3, c = 22
 export function breathe(t, hz = 1.2) {
   return 0.5 + 0.5 * Math.sin(t * hz * Math.PI * 2);
 }
+
+// 网格文字墙：items 逐条 text()（pick record）· 一格高亮扫过（让墙「在动」）。
+// 用法：wall(ctx, names, { x0, y0, cols, cw, rh, size, ink, accent, t })
+export function wall(ctx, items, o = {}) {
+  const {
+    x0 = 90, y0 = 250, cols = 8, cw = 215, rh = 62,
+    size = 28, weight = 500, ink = '#f4f1ea', accent = '#ff5b2e',
+    a = 0.82, t = 0, hiSpeed = 22, fonts = MONO, align = 'left',
+  } = o;
+  const n = items.length;
+  const hi = n ? ((Math.floor(t * hiSpeed) % n) + n) % n : -1;
+  for (let i = 0; i < n; i++) {
+    const c = i % cols, r = Math.floor(i / cols);
+    const x = x0 + c * cw, y = y0 + r * rh;
+    if (i === hi) {
+      ctx.save();
+      ctx.fillStyle = K.alpha(accent, 0.2);
+      ctx.fillRect(x - 8, y - size - 8, cw - 16, rh - 12);
+      ctx.fillStyle = accent;
+      ctx.fillRect(x - 8, y - size - 8, 4, rh - 12);
+      ctx.restore();
+    }
+    text(ctx, items[i], x, y, { fonts, size, weight, color: i === hi ? accent : K.alpha(ink, a), align });
+  }
+}

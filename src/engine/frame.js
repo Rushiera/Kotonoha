@@ -71,6 +71,7 @@ export function createFilm({ canvas, cfg, assets = null, captions = null }) {
           // fade：先画到离屏（透明底）再按 alpha 合成 —— 相邻镜重叠时即 crossfade
           const sc = getFadeScratch(canvas.width, canvas.height);
           const sctx = sc.getContext('2d');
+          sctx.__pick = true;   // v2.3：过渡帧也记 pick record（否则 fade/wipe 帧的文案可见窗被吃掉）
           sctx.setTransform(1, 0, 0, 1, 0, 0);
           sctx.clearRect(0, 0, sc.width, sc.height);
           sctx.setTransform(sx, 0, 0, sy, 0, 0);
