@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>three demo — 同一效果 2D vs 3D</title>
+<style>html,body{margin:0;background:#0a0a0a}canvas{display:block;width:480px;height:270px}</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<script type="module">
+// 对比样片：tunnel / stars / grid 三个效果各走 2D pack 与 three.js 3D 两条路（每段 1.2 s，硬切）。
+// 由 tools/three-demo.mjs 驱动：出 out/three-demo.mp4 + out/three-demo-sheet.png（2 列 × 3 行，同行 = 同效果 2D/3D 对照）。
+import { K } from '../src/engine/kit.js';
+import { fontOf } from '../src/engine/type.js';
+import { threePack } from '../src/engine/three-packs.js';
+
+const cfg = await (await fetch('../config.json')).json();
+const W = cfg.canvas.width, H = cfg.canvas.height;
+const canvas = document.getElementById('view');
+canvas.width = W; canvas.height = H;
+const ctx = canvas.getContext('2d');
+const e = { W, H, cfg };
+const p = cfg.palette, f = cfg.fonts;
+
+const l3 = {};
+for (const n of ['tunnel', 'stars', 'grid']) l3[n] = threePack(n, e);
+
+const items = [
+  { label: 'tunnel — 2D pack', draw: (c, t) => K.pack('tunnel', c, t, e, { d: 0.8 }) },
+  { label: 'tunnel — three.js 3D', draw: (c, t) => l3.tunnel(c, t, { d: 0.8 }) },
+  { label: 'stars — 2D pack', draw: (c, t) => K.pack('stars', c, t, e, { d: 0.8 }) },
+  { label: 'stars — three.js 3D', draw: (c, t) => l3.stars(c, t, { d: 0.8 }) },
+  { label: 'grid — 2D pack', draw: (c, t) => K.pack('grid', c, t, e, { d: 0.8 }) },
+  { label: 'grid — three.js 3D', draw: (c, t) => l3.grid(c, t, { d: 0.8 }) },
+];
+const SHOT = 1.2;
+const shots = items.map((it, i) => ({ ...it, start: i * SHOT, end: (i + 1) * SHOT }));
+const duration = items.length * SHOT;
+
+function renderFrame(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = p.ground;
+  ctx.fillRect(0, 0, W, H);
+  for (const s of shots) {
+    if (t >= s.start && t < s.end) {
+      ctx.save();
+      s.draw(ctx, t - s.start);
+      ctx.restore();
+      ctx.save();
+      ctx.font = fontOf(f, 600, 40);
+      ctx.fillStyle = p.ink;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(s.label, 48, 40);
+      ctx.restore();
+    }
+  }
+}
+
+renderFrame(0);
+window.__demo = {
+  ready: true,
+  duration,
+  fps: cfg.canvas.fps,
+  W, H,
+  shots: shots.map((s) => ({ start: s.start, end: s.end, label: s.label })),
+  renderFrame,
+  toDataURL: () => canvas.toDataURL('image/png'),
+};
+</script>
+</body>
+</html>

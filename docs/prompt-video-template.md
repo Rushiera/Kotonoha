@@ -138,6 +138,19 @@ K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换
 
 纪律：一个 pack 内部不按 `d` 条件性增减 record（`t=1 vs t=3` 键稳）；`burst` 的 flash 不要 spread 进返回值（阶跃 → check jump）；换段换词汇（一段一个主导类别）；快切（<1 s/镜）要留常驻 amb 保持「still 不触发」。参数以 `src/engine/kit.js` 为准。
 
+### 3.9 three.js 3D 层（可选 · 要真 3D 时；详 → §5.6）
+
+**同一个效果有两条路——2D pack 或 three.js 3D**，观感完全不同，由你按画面想要的感觉选：
+
+```js
+import { threePack } from '../engine/three-packs.js';     // 3 个 3D 包（同名对照 2D）：tunnel · stars · grid
+const tun = threePack('tunnel', { W, H, cfg });            // 建一次（buildAct 里；别每帧建）
+// shot.draw: tun(ctx, t, { d })                            // 与 K.pack 同形
+```
+
+要自定义 3D（模型 / 相机 / shader）：`import { threeLayer, THREE } from '../engine/three-layer.js'`——`threeLayer({ W, H, setup(api){…}, update(api,t){…} })` 返回 `layer(ctx, t)`。
+纪律同 2D：**帧 = t 的纯函数**（update 里把一切从 t 设一遍，禁 Math.random）；`layer` 在 2D 侧只落一条 image record（层内不做 pick）；draw 顺序 = 先 3D 层后 2D 文字 / fg / hud。
+
 ## 4. 工作流（六步，按顺序）
 
 1. **读**：§0 六件 → 说出「现在是什么版本、todo 有哪些」。
@@ -175,6 +188,7 @@ K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换
 cd workspace:Kotonoha
 node tools/check.mjs                      # 216–1472 采样 · 必须 0 notes
 node tools/pick-selftest.mjs              # 15/15 PASS
+node tools/three-selftest.mjs             # 动过 three 层时：15/15 PASS
 node tools/export.mjs --sheet out/x.png --times 1.5,3.5,6.5,… --cols 5   # 目视 ≥16 格
 node tools/server.mjs                     # → http://127.0.0.1:5173/preview.html
 ```
@@ -289,3 +303,23 @@ const d = K.curve(t, DENS);
 - **病**：每镜 crossfade 整屏（底也被淡化）= 幻灯片切换，死板。
 - **改**：① **常驻底景**（一段一镜 `amb`，从 0 到段末，不淡，光晕 gx 用 `K.curve` 游走）；② 台词走 `K.textFlow(…, { inDir, outDir, dist })`——**滑入 + 淡入 / 滑出 + 淡出**（左锚句走 `left`、右锚句走 `right`、其余 `up`）；③ 镜只带「这一句专属的动效」（螺旋 / 光柱 / 点阵 / 光刃 / 扫光 / 环 / 爆发），不再重画底。
 - **判据**：换句时底景不停、只在一侧把台词滑出去、下一句从同向滑进来；全屏不做整幅淡出。
+﻿
+
+### 5.6 同一效果两条技术路（2026-12-23 · three.js 3D 层）
+
+**同一个效果，用 2D Canvas 做和用 three.js 做，观感完全不同。选哪条由你按「这一镜要什么感觉」判断。**
+
+| 效果 | 2D 路（平面投影 / 假透视） | 3D 路（three.js · 真透视） |
+|:--|:--|:--|
+| 隧道 | `K.pack('tunnel', …)` 同心矩形向外放大，极淡、居中 | `threePack('tunnel', …)` 圆环沿 z 飞向相机，近环亮粗、橙环隔 3、有深度 |
+| 星野 | `K.pack('stars', …)` 极暗底 + 稀疏细点 | `threePack('stars', …)` 圆软点云，近大远小，球面视差 |
+| 网格 | `K.pack('grid', …)` 平网 + 雨丝，无地平线 | `threePack('grid', …)` 透视地面网格，地平线 + 远处雾化 |
+| 要的形状 | 文字 / 框 / 折线 → 2D 永远最锐利（别用 3D 做字） | 3D 模型 / 相机穿行 / 光照阴影 / 大量粒子 / shader 材质 |
+
+**怎么选**：先问这一镜要「平面图形感」（→ 2D pack / 手绘路径）还是「空间纵深 / 透视相机 / 真光照」（→ 3D 层）；**两条都要时**——3D 铺底（draw 里先调 3D 层），2D 文字 / fg / hud 叠在上面。
+**不要**：为同一镜两头重复画同一个元素；把 3D 层当底又用 2D 画同样的东西。
+
+**用法**（与 `K.pack` 同形）：`const tun = threePack('tunnel', { W, H, cfg })` 建一次（act 的 builder 里）→ `draw(ctx, t)` 里 `tun(ctx, t, { d })`。
+自定义 3D：`threeLayer({ W, H, setup(api){…}, update(api, t){…} })`（api = `{ THREE, scene, camera, W, H }`），返回 `layer(ctx, t)`。
+**纪律**：update 只依赖 t（禁 `Math.random` / Date / 帧间累积）；3D 层在 pick 里是一条整屏 image record（层内不可 pick / 不接 override）。动过 `src/engine/three-layer.js` / `three-packs.js` → 跑 `node tools/three-selftest.mjs`（15/15）+ `node tools/three-demo.mjs`（出对照 sheet `out/three-demo-sheet.png`）。
+对照样片：`out/three-demo.mp4`（6 段：tunnel/stars/grid 各 2D→3D）+ `out/three-demo-sheet.png`（2 列 × 3 行）。

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>three selftest — 3D 层自测（node tools/three-selftest.mjs 驱动）</title>
+<style>html,body{margin:0;background:#0a0a0a}canvas{display:block;width:480px;height:270px}</style>
+</head>
+<body>
+<canvas id="view" width="1920" height="1080"></canvas>
+<script type="module">
+// 自测：3D 层的确定性 / 换 t 变帧 / 透明合成 / 三个 3D pack / pick 记录。
+// 由 tools/three-selftest.mjs 加载取 window.__selftest。
+import { threeLayer, THREE } from '../src/engine/three-layer.js';
+import { threePack, PACK3D_NAMES } from '../src/engine/three-packs.js';
+import { installPick, Pick } from '../src/engine/pick.js';
+
+const cfg = await (await fetch('../config.json')).json();
+const W = cfg.canvas.width, H = cfg.canvas.height;
+const canvas = document.getElementById('view');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+const results = [];
+const shots = {};
+const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail: detail ?? '' });
+
+function reset() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = cfg.palette.ground;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+}
+function pixHash() {
+  const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  let h = 2166136261;
+  for (let i = 0; i < d.length; i += 4) {
+    h ^= d[i]; h = Math.imul(h, 16777619);
+    h ^= d[i + 1]; h = Math.imul(h, 16777619);
+    h ^= d[i + 2]; h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+function nonGroundPct() {
+  const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 0x16) + Math.abs(d[i + 1] - 0x16) + Math.abs(d[i + 2] - 0x16) > 16) n++;
+  return (n / (canvas.width * canvas.height)) * 100;
+}
+
+// ── 基础层：旋转盒子（MeshNormalMaterial）──
+let cube;
+const basic = threeLayer({
+  W, H,
+  setup(api) {
+    const T = api.THREE;
+    cube = new T.Mesh(new T.BoxGeometry(2, 2, 2), new T.MeshNormalMaterial());
+    api.scene.add(cube);
+    api.camera.position.set(0, 0, 5);
+  },
+  update(api, t) { cube.rotation.x = t * 1.3; cube.rotation.y = t * 0.8; },
+});
+
+// T1 同 t 两次（中间插一帧别的 t）→ 像素一致
+reset(); basic(ctx, 1.0); const h1 = pixHash();
+reset(); basic(ctx, 0.4);
+reset(); basic(ctx, 1.0); const h1b = pixHash();
+check('T1 同 t 复跑像素一致', h1 === h1b, `${h1} vs ${h1b}`);
+shots.basic_t1 = canvas.toDataURL('image/png');
+
+// T2 换 t → 变帧 + 非空
+reset(); basic(ctx, 2.0); const h2 = pixHash();
+reset(); basic(ctx, 1.0); const cov = nonGroundPct();
+check('T2 换 t 变帧', h2 !== h1, `${h1} vs ${h2}`);
+check('T2 非空（非底色像素 >1%）', cov > 1, `${cov.toFixed(1)}%`);
+
+// T3 透明合成：透明区留底色（纯绿），中心被 3D 覆盖
+reset(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+ctx.fillStyle = '#00ff00'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+basic(ctx, 1.0);
+const corner = ctx.getImageData(8, 8, 1, 1).data;
+const center = ctx.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data;
+check('T3 透明区留底色（角=绿）', corner[0] === 0 && corner[1] === 255 && corner[2] === 0, `[${[...corner]}]`);
+check('T3 中心被 3D 覆盖（≠绿）', !(center[0] === 0 && center[1] === 255 && center[2] === 0), `[${[...center]}]`);
+
+// T4 三个 3D pack：确定 + 变帧 + 非空
+const env = { W, H, cfg };
+for (const name of PACK3D_NAMES) {
+  const pk = threePack(name, env);
+  reset(); pk(ctx, 1.5); const a = pixHash();
+  reset(); pk(ctx, 0.7);
+  reset(); pk(ctx, 1.5); const b = pixHash();
+  reset(); pk(ctx, 2.6); const c = pixHash();
+  const pct = nonGroundPct();
+  check(`T4 pack ${name} 确定`, a === b, `${a} vs ${b}`);
+  check(`T4 pack ${name} 变帧`, a !== c, `${a} vs ${c}`);
+  check(`T4 pack ${name} 非空`, pct > 0.2, `${pct.toFixed(2)}%`);
+  reset(); pk(ctx, 1.5); shots[`pack_${name}`] = canvas.toDataURL('image/png');
+}
+
+// T5 pick：整层落一条 image record（满屏 → full=true）
+installPick();
+ctx.__pick = true;
+Pick.configure({ W, H });
+Pick.en = false;
+reset();
+Pick.en = true;
+Pick.beginFrame(1.0);
+Pick.setShot('t5');
+basic(ctx, 1.0);
+const recs = Pick.records.filter((r) => r.op === 'image' && r.full === true);
+const nAll = Pick.records.length;
+Pick.en = false; Pick.setShot(null); ctx.__pick = false;
+check('T5 pick 整层一条 image record（full=true）', recs.length === 1 && nAll === 1, `records=${nAll} full=${recs.length}`);
+
+const pass = results.every((r) => r.ok);
+window.__selftest = {
+  pass,
+  passCount: results.filter((r) => r.ok).length,
+  total: results.length,
+  revision: THREE.REVISION,
+  webgl2: !!document.createElement('canvas').getContext('webgl2'),
+  results,
+  shots,
+};
+</script>
+</body>
+</html>
