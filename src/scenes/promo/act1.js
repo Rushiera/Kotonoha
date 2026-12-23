@@ -1,15 +1,15 @@
-// act1.js — 「Kotonoha 宣传片」v2 · 段 1–3：t / 函数 / 一行（0–27 s）
-// v2 叙事：t 是主角（一个数字，从 0 走到 135）。
+// act1.js — 「Kotonoha 宣传片」v2.2 · 段 1–3：t / 一句话 / 人怎么用（0–19 s）
+// 幕一 起：一个数（t）出生 → 一句话承诺 → 先讲怎么用（人 / 下一段 AI）。
 import { K } from '../../engine/kit.js';
-import { chrome, rawText, MONO } from './util.js';
+import { chrome, rawText, corners, MONO } from './util.js';
 
-export const S1 = { id: 's1', n: 1, name: 't', start: 0, end: 7 };
-export const S2 = { id: 's2', n: 2, name: '函数', start: 7, end: 17 };
-export const S3 = { id: 's3', n: 3, name: '一行', start: 17, end: 27 };
+export const S1 = { id: 's1', n: 1, name: 't', start: 0, end: 6 };
+export const S2 = { id: 's2', n: 2, name: '一句话', start: 6, end: 12 };
+export const S3 = { id: 's3', n: 3, name: '人怎么用', start: 12, end: 19 };
 
-const { clamp, lerp, prog, easeOutCubic, easeInOutCubic, hash1, alpha } = K;
+const { clamp, lerp, easeOutCubic, hash1, alpha } = K;
 
-// ── 段 1 · t（0–7）──────────────────────────────────────────────
+// ── 段 1 · t（0–6）─────────────────────────────────────────────────
 export function buildS1(env, t0 = 0) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
@@ -17,10 +17,9 @@ export function buildS1(env, t0 = 0) {
 
   const local = [
     K.shot({
-      id: 'p1-count', start: 0, end: 3.5,
+      id: 'p1-count', start: 0, end: 3.4,
       draw(ctx, t) {
         const gt = t0 + t;
-        // 背景巨型 t 字形 + 中央计数器
         rawText(ctx, 't', W / 2, 830, { fonts: fm, size: 700, weight: 700, color: alpha(p.ink, 0.05) });
         rawText(ctx, 't =', W / 2 - 300, 430, { fonts: fm, size: 64, weight: 600, color: alpha(p.ink, 0.55), align: 'right' });
         rawText(ctx, gt.toFixed(3), W / 2 + 40, 500, { fonts: fm, size: 230, weight: 700, color: p.ink });
@@ -31,15 +30,16 @@ export function buildS1(env, t0 = 0) {
         ctx.fillStyle = p.accent;
         ctx.fillRect(W / 2 + 370, 478, 36, 36);
         ctx.restore();
-        K.textFlow(ctx, '一个数字。', W / 2, 850, t, 0.8, 3.4, { fonts: f, size: 56, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
+        K.textFlow(ctx, '一个数。从 0 开始。', W / 2, 850, t, 0.5, 3.3, { fonts: f, size: 54, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
         chrome(ctx, gt, cfg, W, H);
       },
     }),
     K.shot({
-      id: 'p1-name', start: 3.5, end: 7.0, fadeIn: 0.3, fadeOut: 0.4,
+      id: 'p1-name', start: 3.4, end: 6.0, fadeIn: 0.25, fadeOut: 0.3,
       draw(ctx, t) {
         const gt = t0 + t;
-        // 粒子向中心汇聚（由散 → 聚）
+        const lt = t - 3.4;
+        // 粒子向中心汇聚
         ctx.save();
         ctx.fillStyle = alpha(p.accent, 0.75);
         ctx.beginPath();
@@ -47,13 +47,13 @@ export function buildS1(env, t0 = 0) {
           const sd = i * 4.91 + 0.7;
           const ang = hash1(sd) * Math.PI * 2 + t * 0.25;
           const r0 = 340 + hash1(sd + 2) * 560;
-          const pr = easeOutCubic(clamp((t - hash1(sd + 5) * 0.5) / 1.1));
+          const pr = easeOutCubic(clamp((lt - hash1(sd + 5) * 0.5) / 1.1));
           const r = lerp(r0, 16, pr) + Math.sin(t * 1.7 + i * 0.3) * 9 * pr;
           ctx.rect(W / 2 + Math.cos(ang) * r - 3, 510 + Math.sin(ang) * r * 0.62 - 3, 6, 6);
         }
         ctx.fill();
         ctx.restore();
-        // 呼吸环（让收束之后还在动）
+        // 呼吸环
         ctx.save();
         ctx.strokeStyle = alpha(p.accent, 0.4);
         ctx.lineWidth = 2.5;
@@ -61,8 +61,8 @@ export function buildS1(env, t0 = 0) {
         ctx.arc(W / 2, 510, 250 + 36 * Math.sin(t * 2.1), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
-        K.textSlam(ctx, '它叫 t。', W / 2, 500, t, 0.35, { fonts: f, size: 116, weight: 700, color: p.ink, align: 'center' });
-        K.textFlow(ctx, '你给它的每一个数，都是一帧。', W / 2, 690, t, 1.3, 3.15, { fonts: f, size: 52, weight: 600, color: alpha(p.ink, 0.92), align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
+        K.textSlam(ctx, '它叫 t。', W / 2, 500, t, 3.58, { fonts: f, size: 112, weight: 700, color: p.ink, align: 'center' });
+        K.textFlow(ctx, '每一帧，都是它的一个值。', W / 2, 700, t, 4.35, 5.75, { fonts: f, size: 50, weight: 600, color: alpha(p.ink, 0.92), align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.45, dOut: 0.25 });
         chrome(ctx, gt, cfg, W, H);
       },
     }),
@@ -70,100 +70,106 @@ export function buildS1(env, t0 = 0) {
   return K.shiftShots(local, t0);
 }
 
-// ── 段 2 · 函数（7–17）────────────────────────────────────────────
-export function buildS2(env, t0 = 7) {
+// ── 段 2 · 一句话（6–12）──────────────────────────────────────────
+export function buildS2(env, t0 = 6) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
   const fm = MONO;
+  const e = { W, H, cfg };
 
   const local = [
     K.shot({
-      id: 'p2-flow', start: 0, end: 5.6, fadeIn: 0.3, fadeOut: 0.3,
+      id: 'p2-one', start: 0, end: 3.0, fadeIn: 0.25, fadeOut: 0.25,
       draw(ctx, t) {
         const gt = t0 + t;
-        // 左：t 的读数
-        rawText(ctx, 't', 210, 470, { fonts: fm, size: 92, weight: 700, color: p.accent, align: 'left' });
-        rawText(ctx, gt.toFixed(2), 210, 545, { fonts: fm, size: 44, weight: 500, color: alpha(p.ink, 0.7), align: 'left' });
-        // 流线：左 → 框
-        ctx.save();
-        ctx.strokeStyle = alpha(p.ink, 0.25);
-        ctx.lineWidth = 2;
-        ctx.setLineDash([10, 10]);
-        ctx.beginPath();
-        ctx.moveTo(330, 500); ctx.lineTo(690, 500);
-        ctx.moveTo(1230, 500); ctx.lineTo(1540, 500);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        // 线上的流动点
-        ctx.fillStyle = p.accent;
-        const u1 = ((t * 0.85) % 1 + 1) % 1;
-        ctx.fillRect(lerp(330, 690, u1) - 4, 496, 8, 8);
-        const u2 = ((t * 0.85 + 0.5) % 1 + 1) % 1;
-        ctx.fillRect(lerp(1230, 1540, u2) - 4, 496, 8, 8);
-        ctx.restore();
-        // 中央：函数框
-        ctx.save();
-        ctx.strokeStyle = alpha(p.ink, 0.4);
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(690, 415, 540, 170);
-        ctx.restore();
-        K.textFade(ctx, 'draw(ctx, t)', 960, 516, t, 0.3, 5.4, { fonts: fm, size: 62, weight: 700, color: p.ink, align: 'center', dIn: 0.4, dOut: 0.3 });
-        // 右：预览窗
+        K.pack('grid', ctx, t, e, { d: 0.5 });
+        // 左：大 t
+        rawText(ctx, 't', 430, 650, { fonts: fm, size: 360, weight: 700, color: alpha(p.accent, 0.9) });
+        // 右：一帧窗（环）
+        const bx = 1120, by = 300, bw = 620, bh = 420;
         ctx.save();
         ctx.strokeStyle = alpha(p.ink, 0.3);
         ctx.lineWidth = 2;
-        ctx.strokeRect(1540, 380, 320, 240);
+        ctx.strokeRect(bx, by, bw, bh);
         ctx.restore();
-        const on = easeOutCubic(clamp((t - 1.6) / 0.8));
+        const on = easeOutCubic(clamp((t - 0.5) / 0.5));
         if (on > 0) {
           ctx.save();
           ctx.globalAlpha = on;
           ctx.strokeStyle = alpha(p.accent, 0.9);
           ctx.lineWidth = 4;
           ctx.beginPath();
-          ctx.arc(1700, 500, 44 + 10 * Math.sin(t * 2.2), 0, Math.PI * 2);
+          ctx.arc(bx + bw / 2, by + bh / 2, 70 + 14 * Math.sin(t * 2.4), 0, Math.PI * 2);
           ctx.stroke();
-          ctx.fillStyle = alpha(p.ink, 0.8);
-          ctx.fillRect(1620, 610, 200 * on, 4);
           ctx.restore();
-          K.textFade(ctx, '一帧', 1700, 516, t, 1.8, 5.4, { fonts: f, size: 46, weight: 700, color: p.ink, align: 'center', dIn: 0.5, dOut: 0.3 });
         }
-        K.textFlow(ctx, '给它一个 t。', W / 2, 800, t, 0.4, 3.1, { fonts: f, size: 60, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
-        K.textFlow(ctx, '它画一帧。', W / 2, 800, t, 3.3, 5.4, { fonts: f, size: 60, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
+        // 流动虚线：t → 帧窗
+        ctx.save();
+        ctx.strokeStyle = alpha(p.ink, 0.25);
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 10]);
+        ctx.lineDashOffset = -t * 60;
+        ctx.beginPath();
+        ctx.moveTo(640, 510);
+        ctx.lineTo(bx, 510);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+        K.textFlow(ctx, '给它一个 t。', W / 2, 170, t, 0.2, 1.5, { fonts: f, size: 60, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.25 });
+        K.textFlow(ctx, '它画一帧。', W / 2, 170, t, 1.6, 2.95, { fonts: f, size: 60, weight: 700, color: p.accent, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.25 });
         chrome(ctx, gt, cfg, W, H);
       },
     }),
     K.shot({
-      id: 'p2-fn', start: 5.6, end: 10.0, fadeIn: 0.3, fadeOut: 0.4,
+      id: 'p2-film', start: 3.0, end: 6.0, fadeIn: 0.25, fadeOut: 0.35,
       draw(ctx, t) {
         const gt = t0 + t;
-        // 左边三行代码，右边按同一个公式长出来的字
-        const LINES = [
-          'const p = easeOutCubic(prog(t, 0, 0.8));',
-          'ctx.globalAlpha = p;',
-          "text(ctx, 'Kotonoha', 960, 540, { size: 140 });",
-        ];
-        ctx.save();
-        ctx.strokeStyle = alpha(p.ink, 0.22);
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(72, 300, 940, 330);
-        ctx.restore();
-        for (let i = 0; i < LINES.length; i++) {
-          rawText(ctx, LINES[i], 104, 390 + i * 84, { fonts: fm, size: 31, weight: 500, color: alpha(p.ink, i === 0 ? 0.86 : 0.7), align: 'left' });
+        const lt = t - 3.0;
+        K.pack('stars', ctx, t, e, { d: 0.45 });
+        // 16 格小帧条：播放头走过 → 一格一格亮
+        const n = 16, cw = 86, ch = 120, gap = 14;
+        const x0 = (W - (n * cw + (n - 1) * gap)) / 2, y0 = 430;
+        const hx = x0 + clamp((lt - 0.15) / 2.55) * (n * (cw + gap) - gap);
+        for (let i = 0; i < n; i++) {
+          const bx = x0 + i * (cw + gap);
+          const lit = hx >= bx + cw;
+          ctx.save();
+          ctx.strokeStyle = alpha(p.ink, 0.18 + (lit ? 0.34 : 0));
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(bx, y0, cw, ch);
+          if (lit) {
+            const mode = i % 4;
+            if (mode === 0) {
+              ctx.fillStyle = alpha(p.accent, 0.55);
+              const hh = 24 + 56 * Math.abs(Math.sin(t * 3 + i));
+              ctx.fillRect(bx + 24, y0 + ch - 18 - hh, cw - 48, hh);
+            } else if (mode === 1) {
+              ctx.strokeStyle = alpha(p.accent, 0.85);
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(bx + cw / 2, y0 + ch / 2, 12 + 12 * Math.abs(Math.sin(t * 2.6 + i)), 0, Math.PI * 2);
+              ctx.stroke();
+            } else if (mode === 2) {
+              ctx.fillStyle = alpha(p.accent, 0.55);
+              ctx.fillRect(bx + 16, y0 + 34, cw - 32, 10);
+              ctx.fillRect(bx + 16, y0 + 56, cw - 32, 10);
+              ctx.fillRect(bx + 16, y0 + 78, cw - 32, 10);
+            } else {
+              ctx.fillStyle = alpha(p.accent, 0.6);
+              ctx.beginPath();
+              ctx.arc(bx + cw / 2, y0 + ch / 2, 14 + 6 * Math.sin(t * 3 + i), 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
         }
-        // 代码窗扫描线（持续动）
+        // 播放头
         ctx.save();
-        ctx.fillStyle = alpha(p.accent, 0.14);
-        ctx.fillRect(72, 300 + ((t * 0.6) % 1) * 330, 940, 3);
+        ctx.fillStyle = alpha(p.accent, 0.9);
+        ctx.fillRect(hx - 2, y0 - 18, 4, ch + 36);
         ctx.restore();
-        // 右边：结果（按 easeOutCubic(prog(t,0,0.8)) 出现 → 循环演示）
-        const cyc = (t * 0.9) % 2.2;                // 每 2.2 s 一轮
-        const pp = easeOutCubic(clamp(cyc / 0.8));
-        ctx.save();
-        ctx.globalAlpha = pp;
-        K.textFade(ctx, 'Kotonoha', 1420, 560, t, 0, 99, { fonts: f, size: 140, weight: 700, color: p.ink, align: 'center', dIn: 0.01, dOut: 0.01 });
-        ctx.restore();
-        K.textFlow(ctx, '函数里，只有 t。', W / 2, 800, t, 0.5, 4.0, { fonts: f, size: 58, weight: 600, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
+        K.textFlow(ctx, '给它一串 t。', W / 2, 170, t, 3.2, 4.55, { fonts: f, size: 60, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.25 });
+        K.textFlow(ctx, '它还你一整片。', W / 2, 170, t, 4.65, 5.9, { fonts: f, size: 60, weight: 700, color: p.accent, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.25 });
         chrome(ctx, gt, cfg, W, H);
       },
     }),
@@ -171,89 +177,135 @@ export function buildS2(env, t0 = 7) {
   return K.shiftShots(local, t0);
 }
 
-// ── 段 3 · 一行（17–27）──────────────────────────────────────────
-export function buildS3(env, t0 = 17) {
+// ── 段 3 · 人怎么用（12–19）───────────────────────────────────────
+export function buildS3(env, t0 = 12) {
   const { cfg, W, H } = env;
   const p = cfg.palette, f = cfg.fonts;
   const fm = MONO;
-
-  const CODE = [
-    'draw(ctx, t) {',
-    '  const p = easeOutCubic(prog(t, 0, 0.8));',
-    '  ctx.globalAlpha = p;',
-    "  text(ctx, 'Kotonoha', 960, 540, {",
-    '    size: 140,',
-    '    color: ink,',
-    '  });',
-    '}',
-  ];
+  const e = { W, H, cfg };
 
   const local = [
     K.shot({
-      id: 'p3-edit', start: 0, end: 10, fadeIn: 0.25, fadeOut: 0.4,
+      id: 'p3-say', start: 0, end: 3.0, fadeIn: 0.25, fadeOut: 0.25,
       draw(ctx, t) {
         const gt = t0 + t;
-        const big = t >= 5.0;          // 改 size
-        const acc = t >= 6.7;          // 改 color
-
-        // 左：编辑器
+        K.pack('grid', ctx, t, e, { d: 0.5 });
+        // 输入框
+        const bx = 260, by = 400, bw = 1400, bh = 160;
         ctx.save();
-        ctx.strokeStyle = alpha(p.ink, 0.25);
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(72, 160, 960, 700);
+        ctx.strokeStyle = alpha(p.ink, 0.34);
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(bx, by, bw, bh);
         ctx.restore();
-        for (let i = 0; i < CODE.length; i++) {
-          let line = CODE[i];
-          if (i === 4) line = `    size: ${big ? 220 : 140},`;
-          if (i === 5) line = `    color: ${acc ? 'accent' : 'ink'},`;
-          const hot = (i === 4 && t >= 4.6 && t < 6.4) || (i === 5 && t >= 6.3);
-          if (hot) {
-            ctx.save();
-            ctx.fillStyle = alpha(p.accent, 0.14);
-            ctx.fillRect(84, 160 + 60 + i * 62 - 42, 936, 58);
-            ctx.restore();
-          }
-          rawText(ctx, line, 104, 230 + 60 + i * 62, { fonts: fm, size: 32, weight: 500, color: hot ? p.accent : alpha(p.ink, 0.78), align: 'left' });
-        }
-        // 改的那一下：光标横条
-        if (t >= 4.6 && t < 6.4) {
+        corners(ctx, bx, by, bx + bw, by + bh, { color: alpha(p.accent, 0.8), lw: 3, c: 22, a: 1 });
+
+        const full = '做一支宣传片。';
+        const nch = Math.max(0, Math.min(full.length, Math.floor(t * 5.4)));
+        const shown = full.slice(0, nch);
+        rawText(ctx, shown, bx + 44, by + 100, { fonts: f, size: 58, weight: 600, color: p.ink, align: 'left' });
+        if (Math.floor(t * 2.4) % 2 === 0) {
           ctx.save();
-          ctx.fillStyle = p.accent;
-          ctx.fillRect(720, 160 + 60 + 4 * 62 - 33, 14, 40);
+          ctx.font = `600 58px ${f.sans}`;
+          const tw = ctx.measureText(shown).width;
+          ctx.fillStyle = alpha(p.accent, 0.9);
+          ctx.fillRect(bx + 48 + tw, by + 44, 5, 68);
           ctx.restore();
         }
 
-        // 右：预览
-        ctx.save();
-        ctx.strokeStyle = alpha(p.ink, 0.25);
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(1070, 160, 778, 700);
-        ctx.restore();
-        const sz = big ? 220 : 140;
-        const col = acc ? p.accent : p.ink;
-        const cxT = big ? 1320 : 1459;
-        K.textFade(ctx, 'Kotonoha', cxT, 540, t, 0.7, 99, { fonts: f, size: sz, weight: 700, color: col, align: 'center', dIn: 0.5 });
-        // 改完后的下划线也变
-        if (big) {
+        K.textFlow(ctx, '说一句。', W / 2, 210, t, 0.25, 2.85, { fonts: f, size: 60, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.25 });
+
+        const k1 = easeOutCubic(clamp((t - 1.3) / 0.4));
+        if (k1 > 0) {
+          const ax = W / 2, ay0 = 590, ay1 = 672;
+          const yEnd = ay0 + (ay1 - ay0) * k1;
           ctx.save();
-          ctx.fillStyle = alpha(p.accent, 0.8);
-          ctx.fillRect(cxT - 300, 600, 600, 5);
+          ctx.strokeStyle = alpha(p.accent, 0.85);
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay0);
+          ctx.lineTo(ax, yEnd);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(ax - 15, yEnd - 18);
+          ctx.lineTo(ax, yEnd);
+          ctx.lineTo(ax + 15, yEnd - 18);
+          ctx.stroke();
           ctx.restore();
         }
-        // 预览窗扫描线 + 编辑器光标（持续动）
+        K.textFade(ctx, '拆成 16 段 · 120 秒', W / 2, 765, t, 1.6, 2.9, { fonts: fm, size: 50, weight: 700, color: p.accent, align: 'center', dIn: 0.3 });
+        K.textFade(ctx, '先排段，再动笔。', W / 2, 850, t, 1.8, 2.9, { fonts: f, size: 42, weight: 500, color: alpha(p.ink, 0.75), align: 'center', dIn: 0.3 });
+
+        chrome(ctx, gt, cfg, W, H);
+      },
+    }),
+    K.shot({
+      id: 'p3-review', start: 3.0, end: 7.0, fadeIn: 0.28, fadeOut: 0.35,
+      draw(ctx, t) {
+        const gt = t0 + t;
+        K.pack('scanbar', ctx, t, e, { speed: 0.22, a: 0.1 });
+        const x0 = 200, y0 = 250, w = 1520, h = 520;
         ctx.save();
-        ctx.fillStyle = alpha(p.accent, 0.12);
-        ctx.fillRect(1070, 160 + ((t * 0.5) % 1) * 700, 778, 3);
+        ctx.strokeStyle = alpha(p.ink, 0.36);
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(x0, y0, w, h);
         ctx.restore();
+        rawText(ctx, 'preview', x0 + 22, y0 - 16, { fonts: fm, size: 28, weight: 600, color: alpha(p.ink, 0.5), align: 'left' });
+
+        // 画面区（预览）
+        const px0 = x0 + 28, py0 = y0 + 28, pw = w - 470, ph = h - 56;
         ctx.save();
-        ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t * 6);
-        ctx.fillStyle = p.accent;
-        ctx.fillRect(252, 160 + 60 + 7 * 62 - 30, 14, 30);
+        ctx.beginPath();
+        ctx.rect(px0, py0, pw, ph);
+        ctx.clip();
+        const ccx = px0 + pw / 2, ccy = py0 + ph / 2;
+        const grow = easeOutCubic(clamp((t - 5.0) / 0.5));
+        const R = 150 + 14 * Math.sin(t * 2.2) + 46 * grow;
+        ctx.strokeStyle = alpha(p.accent, 0.8);
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(ccx, ccy, R, 0, Math.PI * 2);
+        ctx.stroke();
+        rawText(ctx, 'Kotonoha', ccx, ccy + 15, { fonts: f, size: 56 + 52 * grow, weight: 700, color: p.ink });
         ctx.restore();
 
-        // 台词
-        K.textFlow(ctx, '改一行。', 500, 940, t, 3.4, 6.0, { fonts: f, size: 58, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
-        K.textFlow(ctx, '全片跟着变。', 1459, 940, t, 6.2, 9.4, { fonts: f, size: 58, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 20, dIn: 0.5, dOut: 0.3 });
+        // 右侧检视
+        const rx = x0 + w - 410;
+        K.textFade(ctx, '改这里', rx, y0 + 150, t, 4.5, 6.9, { fonts: f, size: 46, weight: 700, color: p.accent, align: 'left', dIn: 0.3 });
+        K.textFade(ctx, 'size 140 → 220', rx, y0 + 232, t, 4.7, 6.9, { fonts: fm, size: 40, weight: 600, color: p.ink, align: 'left', dIn: 0.3 });
+        K.textFade(ctx, '预览立刻变', rx, y0 + 300, t, 5.2, 6.9, { fonts: f, size: 36, weight: 500, color: alpha(p.ink, 0.7), align: 'left', dIn: 0.3 });
+
+        // 时间刻度 + 游标
+        const tl0 = x0, tl1 = x0 + w, ty = y0 + h + 72;
+        ctx.save();
+        ctx.strokeStyle = alpha(p.ink, 0.25);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(tl0, ty);
+        ctx.lineTo(tl1, ty);
+        ctx.stroke();
+        for (let i = 0; i <= 15; i++) {
+          const x = tl0 + ((tl1 - tl0) * i) / 15;
+          ctx.beginPath();
+          ctx.moveTo(x, ty);
+          ctx.lineTo(x, ty + (i % 3 ? 8 : 16));
+          ctx.stroke();
+        }
+        const cp = clamp((t - 3.0) / 3.8);
+        const cx = tl0 + (tl1 - tl0) * cp;
+        ctx.fillStyle = alpha(p.accent, 0.9);
+        ctx.fillRect(cx - 2, ty - 22, 4, 40);
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, ty - 30);
+        ctx.lineTo(cx + 10, ty - 30);
+        ctx.lineTo(cx, ty - 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        K.textFlow(ctx, '看一版。', W / 2, 190, t, 3.2, 4.4, { fonts: f, size: 60, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.25 });
+        K.textFlow(ctx, '指哪，改哪。', W / 2, 190, t, 4.5, 5.75, { fonts: f, size: 60, weight: 700, color: p.ink, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.25 });
+        K.textFlow(ctx, '点头，成片。', W / 2, 955, t, 5.85, 6.88, { fonts: f, size: 58, weight: 700, color: p.accent, align: 'center', inDir: 'up', outDir: 'up', dist: 18, dIn: 0.4, dOut: 0.25 });
+
         chrome(ctx, gt, cfg, W, H);
       },
     }),

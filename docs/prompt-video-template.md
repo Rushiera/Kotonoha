@@ -137,7 +137,9 @@ K.shiftShots(list, t0)             // 整段平移到 t0（本地时间自动换
 - 纹理 1：`stripes` · 事件 1：`slash`
 - **学科印象 34**（v2.49 · 各领域 / 学科 / 场景的印象，详表 §5.1）：天文物理 `eclipse` `nebula` `pulsar` `magnet` · 数理 `lissajous` `rose` `moire` `contour` · 生命 `helix` `neuron` `cell` `vein` · 化学 `molecule` `lattice` `bubble` `drop` · 信息 `netgraph` `packet` `commitgraph` `attn` · 气象 `windfield` `snow` `lightning` `vortex` · 工程 `gear` `blueprint` `truss` `candles` · 影音 `halftone` `filmstrip` `radar` `hourglass` `stave` `metronome`
 
-纪律：一个 pack 内部不按 `d` 条件性增减 record（`t=1 vs t=3` 键稳）；`burst` 的 flash 不要 spread 进返回值（阶跃 → check jump）；换段换词汇（一段一个主导类别）；快切（<1 s/镜）要留常驻 amb 保持「still 不触发」。参数以 `src/engine/kit.js` 为准；改过 pack → `node tools/pack-demo.mjs`（34 学科 pack 确定 34/34 + 变帧 34/34 + `out/packs-sheet.png`）。
+**组合**（v2.2 · Rushiera 2026-12-23）：一个 pack 本身是**一组子元素的词**（做它是为了降认知负载——记 `eclipse` 不记 64 根日冕丝 + 暗盘 + 钻点）；**一镜可叠多个 pack**（主 pack + 副 pack，例 `eclipse + stars`、`helix + dust`、`radar + rings`）——写镜头按「主 + 副」取词，不在一镜里只用一个词。
+
+纪律：一个 pack 内部不按 `d` 条件性增减 record（`t=1 vs t=3` 键稳）；`burst` 的 flash 不要 spread 进返回值（阶跃 → check jump）；换段换词汇（一段一个主导类别）；快切（<1 s/镜）要留常驻 amb 保持「still 不触发」；**快切段 fadeEase 用 `linear`**（smooth 的陡段在 step 0.1 会抓成 jump）；**fade/wipe 帧画在离屏（无 `__pick`）不记 record** → `textSlam`/`textWipe` 的可见窗 = `[start+fadeIn, end−fadeOut]`。参数以 `src/engine/kit.js` 为准；改过 pack → `node tools/pack-demo.mjs`（34 学科 pack 确定 34/34 + 变帧 34/34 + `out/packs-sheet.png`）。
 
 ### 3.9 three.js 3D 层（可选 · 要真 3D 时；详 → §5.6）
 
