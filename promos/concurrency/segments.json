@@ -1,12 +1,14 @@
 [
-  { "n": 1, "name": "48%", "start": 0, "end": 5 },
-  { "n": 2, "name": "六件事", "start": 5, "end": 10 },
-  { "n": 3, "name": "触发", "start": 10, "end": 17 },
-  { "n": 4, "name": "面板", "start": 17, "end": 24 },
-  { "n": 5, "name": "一轮", "start": 24, "end": 33 },
-  { "n": 6, "name": "三角色", "start": 33, "end": 40 },
-  { "n": 7, "name": "判据", "start": 40, "end": 47 },
-  { "n": 8, "name": "假信号", "start": 47, "end": 53 },
-  { "n": 9, "name": "边界", "start": 53, "end": 57 },
-  { "n": 10, "name": "收敛", "start": 57, "end": 60 }
+  { "n": 1, "name": "面板", "start": 0, "end": 10 },
+  { "n": 2, "name": "工作页", "start": 10, "end": 20 },
+  { "n": 3, "name": "运行页", "start": 20, "end": 30 },
+  { "n": 4, "name": "项目页", "start": 30, "end": 40 },
+  { "n": 5, "name": "出方向", "start": 40, "end": 50 },
+  { "n": 6, "name": "拍板写回", "start": 50, "end": 60 },
+  { "n": 7, "name": "推荐序", "start": 60, "end": 70 },
+  { "n": 8, "name": "架构图", "start": 70, "end": 80 },
+  { "n": 9, "name": "星图", "start": 80, "end": 90 },
+  { "n": 10, "name": "见证者", "start": 90, "end": 100 },
+  { "n": 11, "name": "实体条", "start": 100, "end": 110 },
+  { "n": 12, "name": "收敛", "start": 110, "end": 120 }
 ]
