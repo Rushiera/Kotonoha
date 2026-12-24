@@ -1,5 +1,5 @@
 [
-  { "start": 5.2, "end": 6.6, "text": "字幕：数据和代码分家 —— 字幕在 data/captions.json 里" },
+  { "start": 5.2, "end": 6.6, "text": "字幕：数据和代码分家 —— 字幕在 assets/data/captions.json 里" },
   { "start": 6.6, "end": 8.2, "text": "这一条特意写得很长很长，超过 maxWidth（0.8 × 画面宽）就会被 drawCaption 的 wrapLines 自动折成两行，折行后行高 1.3 倍还是居中对齐" },
   { "start": 8.2, "end": 10.0, "text": "第三条字幕，到片尾结束。" }
 ]

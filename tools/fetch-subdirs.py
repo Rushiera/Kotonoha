@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""抓候选仓关键子目录结构 → raw/github/structure/<owner>__<name>__<sub>.txt"""
+"""抓候选仓关键子目录结构 → research/raw/github/structure/<owner>__<name>__<sub>.txt"""
 import json
 import os
 import sys

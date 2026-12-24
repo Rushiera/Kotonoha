@@ -20,7 +20,7 @@ const arg = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i
 const OUT = path.resolve(root, arg('out', 'out/reverse/truth.json'));
 
 const cfg = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
-const segs = JSON.parse(fs.readFileSync(path.join(root, 'data/segments.json'), 'utf8'));
+const segs = JSON.parse(fs.readFileSync(path.join(root, 'assets/data/segments.json'), 'utf8'));
 const W = cfg.canvas.width, H = cfg.canvas.height, FPS = cfg.canvas.fps || 30;
 
 // ── 假 ctx（只够让 draw 跑通 + measureText 估值；文字可见性由 K.* 包裹记录） ──

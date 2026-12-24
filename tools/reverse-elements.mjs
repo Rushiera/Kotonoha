@@ -175,7 +175,7 @@ async function buildTruthTable() {
 
 // DENS（源里的密度曲线常量）→ 30fps 真值密度序列
 function buildTruthDensity() {
-  const segs = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/segments.json'), 'utf8'));
+  const segs = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/data/segments.json'), 'utf8'));
   const dens = [];
   for (let i = 1; i <= 6; i++) {
     const src = fs.readFileSync(path.join(ROOT, `src/scenes/selftalk/act${i}.js`), 'utf8');
@@ -733,7 +733,7 @@ const packMetrics = {
 
 // 4) 色占比：err 只在 act4（truth：act4 用 ERR）—— 检验 err share 的段分布
 const segErr = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
-const segsJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/segments.json'), 'utf8'));
+const segsJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/data/segments.json'), 'utf8'));
 for (const w of windows) {
   const mid = (w.t0 + w.t1) / 2;
   let si = 0;

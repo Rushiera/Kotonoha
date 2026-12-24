@@ -1,4 +1,4 @@
-// lrc2captions.mjs — LRC → data/captions.json（[{start,end,text}]，片内秒）。
+// lrc2captions.mjs — LRC → assets/data/captions.json（[{start,end,text}]，片内秒）。
 //   node tools/lrc2captions.mjs <in.lrc> [out.json] [--gap 2.5] [--offset 0]
 // 行尾 = 下一行起点（封顶 start + gap）；空文本的纯时间标签行也当行尾。
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ if (!inPath) {
   console.error('usage: node tools/lrc2captions.mjs <in.lrc> [out.json] [--gap 2.5] [--offset 0]');
   process.exit(2);
 }
-const outPath = positional[1] || 'data/captions.json';
+const outPath = positional[1] || 'assets/data/captions.json';
 const opt = (name, def) => {
   const i = argv.indexOf('--' + name);
   return i >= 0 ? +argv[i + 1] : def;

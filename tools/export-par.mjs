@@ -1,6 +1,6 @@
 // tools/export-par.mjs — 分段并行 + 增量导出（design-shape.md §2.5 定案 v2 第一件）。
 //   node tools/export-par.mjs --out out/selftalk.mp4 [--jobs 4] [--force] [--even]
-// 段 = data/segments.json（缺省 / --even 按 jobs 按帧等分）；段产物按「段范围 + 段依赖源码哈希」缓存。
+// 段 = assets/data/segments.json（缺省 / --even 按 jobs 按帧等分）；段产物按「段范围 + 段依赖源码哈希」缓存。
 // 流程：读出口页（duration / shots）→ 逐段判缓存 → 脏段并行跑 export.mjs --no-audio
 //       → ffmpeg concat -c copy → 全片音轨只混一次（audio.start 偏移）。
 // 判据：concat 帧数 == round(duration×fps)；改哪个段的场景源只有那段重渲（其余命中）。
@@ -74,9 +74,9 @@ let duration, shots;
 const totalFrames = Math.round(duration * FPS);
 console.log(`[par] duration ${duration}s · ${totalFrames} 帧 @ ${FPS}fps · shots ${shots.length}`);
 
-// ── 2. 段边界：data/segments.json（缺省 / --even → 按帧等分） ──
+// ── 2. 段边界：assets/data/segments.json（缺省 / --even → 按帧等分） ──
 let raw;
-const segPath = path.join(ROOT, 'data', 'segments.json');
+const segPath = path.join(ROOT, 'assets', 'data', 'segments.json');
 if (!has('even') && fs.existsSync(segPath)) {
   raw = JSON.parse(fs.readFileSync(segPath, 'utf8'))
     .map((s, i) => ({ n: s.n ?? i + 1, name: s.name ?? '', start: Math.max(0, s.start), end: Math.min(duration, s.end) }))
@@ -85,7 +85,7 @@ if (!has('even') && fs.existsSync(segPath)) {
   raw = Array.from({ length: JOBS }, (_, i) => ({ n: i + 1, name: `part${i + 1}`, start: (i * duration) / JOBS, end: ((i + 1) * duration) / JOBS }));
 }
 if (!raw.length) throw new Error('no segments');
-const segSrc = (!has('even') && fs.existsSync(segPath)) ? 'data/segments.json' : '--even / 按帧等分';
+const segSrc = (!has('even') && fs.existsSync(segPath)) ? 'assets/data/segments.json' : '--even / 按帧等分';
 console.log(`[par] 段界来源 ${segSrc} · ${raw.length} 段 · 段界按帧对齐（f1 = round(end×${FPS})，t1 = f1/${FPS}）`);
 let pos = 0;
 const segs = raw.map((s, i) => {
@@ -101,7 +101,7 @@ const sourceFiles = [];
 for (const f of ['config.json', 'preview.html', 'pick-overrides.json']) {
   const a = path.join(ROOT, f); if (fs.existsSync(a)) sourceFiles.push(a);
 }
-for (const d of ['src', 'data', 'assets']) {
+for (const d of ['src', 'assets']) {
   const a = path.join(ROOT, d); if (fs.existsSync(a)) sourceFiles.push(...walk(a));
 }
 const fh = new Map();

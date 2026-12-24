@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""抓候选仓 README → raw/github/readme/<owner>__<name>.md（只读网络，落盘研究素材）。"""
+"""抓候选仓 README → research/raw/github/readme/<owner>__<name>.md（只读网络，落盘研究素材）。"""
 import json
 import os
 import sys

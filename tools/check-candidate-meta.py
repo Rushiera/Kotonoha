@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""看新候选仓的元数据（size / stars / license / pushed）→ raw/github/search-candidates-meta.json"""
+"""看新候选仓的元数据（size / stars / license / pushed）→ research/raw/github/search-candidates-meta.json"""
 import json
 import os
 import sys

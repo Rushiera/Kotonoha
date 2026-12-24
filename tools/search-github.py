@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GitHub 仓库搜索（选参考仓用）→ raw/github/search/<slug>.json + 摘要打印。
+"""GitHub 仓库搜索（选参考仓用）→ research/raw/github/search/<slug>.json + 摘要打印。
 
 用法：py-run search-github.py <start_idx> <end_idx>   （缺省全部）
 """

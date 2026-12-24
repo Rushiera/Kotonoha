@@ -1,5 +1,5 @@
 // captions.js — 可选字幕模块（design-shape §2.3 / §六-3）。
-// 数据形制：data/captions.json = [{ "start": 0.0, "end": 1.5, "text": "..." }, ...]（片内秒）。
+// 数据形制：assets/data/captions.json = [{ "start": 0.0, "end": 1.5, "text": "..." }, ...]（片内秒）。
 // 由手写 / 转写 / lrc 转（tools/lrc2captions.mjs）产生；引擎不在运行时生成。
 import { wrapLines, fontOf } from './type.js';
 
@@ -11,8 +11,8 @@ export function activeCaption(captions, t) {
   return null;
 }
 
-/** 读 data/captions.json（数组或 { captions: [...] } 都收）。 */
-export async function loadCaptions(url = './data/captions.json') {
+/** 读 assets/data/captions.json（数组或 { captions: [...] } 都收）。 */
+export async function loadCaptions(url = './assets/data/captions.json') {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`captions: ${res.status} ${url}`);
   const data = await res.json();

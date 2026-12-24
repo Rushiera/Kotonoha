@@ -78,7 +78,7 @@ try {
   }, STEP);
 
   let segs = 0;
-  try { segs = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/segments.json'), 'utf8')).length; } catch { /* 无段表 */ }
+  try { segs = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/data/segments.json'), 'utf8')).length; } catch { /* 无段表 */ }
   const out = { step: STEP, segments: segs, ...data };
   if (OUT) {
     const p = path.isAbsolute(OUT) ? OUT : path.join(ROOT, OUT);

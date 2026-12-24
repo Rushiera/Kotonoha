@@ -41,7 +41,7 @@ const isExport = qs.get('mode') === 'export';
 const cfg = await (await fetch('./config.json')).json();
 const assets = await loadImages(cfg.assets || {});
 let captions = [];
-try { captions = await loadCaptions('./data/captions.json'); }
+try { captions = await loadCaptions('./assets/data/captions.json'); }
 catch (e) { console.warn('[captions] optional: ' + e.message); }
 const canvas = document.getElementById('view');
 
@@ -104,8 +104,8 @@ if (isExport) {
   setT(t);
   window.__preview = { ready: true, engine: film, setT, pick: Pick };
   window.__pick = Pick;
-  // 分段导航（data/segments.json · 可选）
-  fetch('./data/segments.json').then((r) => (r.ok ? r.json() : [])).then((segs) => {
+  // 分段导航（assets/data/segments.json · 可选）
+  fetch('./assets/data/segments.json').then((r) => (r.ok ? r.json() : [])).then((segs) => {
     const host = document.getElementById('segs');
     if (!host || !Array.isArray(segs)) return;
     for (const s of segs) {

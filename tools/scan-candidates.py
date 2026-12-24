@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""扫描 raw/github/*.json —— 抽出候选仓元数据摘要（选型用，只读）。"""
+"""扫描 research/raw/github/*.json —— 抽出候选仓元数据摘要（选型用，只读）。"""
 import glob
 import json
 import os

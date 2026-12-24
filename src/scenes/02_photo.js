@@ -1,6 +1,6 @@
 // 02_photo — M3 第一镜：图片（Ken Burns 缓推）+ 多行文字 + captions 字幕。
 // 素材 = createFilm({assets}) → buildShots(env.assets)（cfg.assets: {name: url}）；
-// 字幕 = data/captions.json → createFilm({captions}) → env.captions。
+// 字幕 = assets/data/captions.json → createFilm({captions}) → env.captions。
 import { clamp, lerp } from '../engine/geom.js';
 import { alpha } from '../engine/palette.js';
 import { textBlock } from '../engine/type.js';

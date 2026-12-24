@@ -2,7 +2,7 @@
 
 > 用法：整段复制 §一「模板正文」→ 把 `{{…}}` 换成这一次的内容 → 交给执行会话。
 > 通用：自述片 / 产品片 / 讲解片 / 普通视频都能套；只换 §二 的变量与 §四 的取舍。
-> 依据：参考件密度分析（`workspace:Kotonoha/notes/refmv-effect-structure.md`）+ v2.9 被退回的三条（preview-first · 特效密度 · 内容深度）+ v2.1 段 1 实测。
+> 依据：参考件密度分析（`ccbp:Project/Kotonoha/notes/refmv-effect-structure.md`）+ v2.9 被退回的三条（preview-first · 特效密度 · 内容深度）+ v2.1 段 1 实测。
 > 维护：基建变（kit / frame-fx / 工具）时同轮改 §一 的「词汇表」与「自检命令」。
 
 ---
@@ -21,8 +21,8 @@
 | `ccbp:Project/Kotonoha/project.md` · `todo.md` | 我在哪个项目、当前要做什么 |
 | `ccbp:Project/Kotonoha/design-shape.md` | 形制（t 的纯函数 · pick · 渲染管线） |
 | `workspace:Kotonoha/src/engine/kit.js` | **你唯一要 import 的基建**（场景 API 全在这） |
-| `workspace:Kotonoha/notes/selftalk-v2-narrative.md` | 叙事稿范例（幕 / 转折 / 落点） |
-| `workspace:Kotonoha/notes/refmv-effect-structure.md` | 密度 / 层次 / fx 分析的判据 |
+| `ccbp:Project/Kotonoha/notes/selftalk-v2-narrative.md` | 叙事稿范例（幕 / 转折 / 落点） |
+| `ccbp:Project/Kotonoha/notes/refmv-effect-structure.md` | 密度 / 层次 / fx 分析的判据 |
 | `ccbp:L3/Kotonoha/readme.md` + 六域 | 坐标 / 动线 / 假信号 |
 
 ## 1. 这次要做的东西
@@ -43,8 +43,8 @@
 
 | # | 件 | 落点 | 判据 |
 |:--:|:--|:--|:--|
-| 1 | **叙事稿** | `notes/<name>-narrative.md` | 幕 / 转折 / 落点各一句 + 逐段文案 + 每段收束句 |
-| 2 | **分段表** | `data/segments.json` | `[{n,name,start,end}]`，与 `config.timeline.duration` 吻合 |
+| 1 | **叙事稿** | `ccbp:Project/Kotonoha/notes/<name>-narrative.md` | 幕 / 转折 / 落点各一句 + 逐段文案 + 每段收束句 |
+| 2 | **分段表** | `assets/data/segments.json` | `[{n,name,start,end}]`，与 `config.timeline.duration` 吻合 |
 | 3 | **场景** | `src/scenes/<film>/index.js` + `actN.js` | 每段 10–20 镜；只用 kit |
 | 4 | **验证** | 命令 | `check.mjs` 0 notes · `pick-selftest.mjs` 15/15 |
 | 5 | **目视** | `out/<name>-probe.png` | `export.mjs --sheet --times …` ≥16 格，覆盖每一镜 |
@@ -157,10 +157,10 @@ const tun = threePack('tunnel', { W, H, cfg });            // 建一次（buildA
 ## 4. 工作流（六步，按顺序）
 
 1. **读**：§0 六件 → 说出「现在是什么版本、todo 有哪些」。
-2. **叙事**：写 `notes/<name>-narrative.md` —— **一句主线 + 六段总表（段 / 幕 / 叙事功能 / 意象 / 收束句）+ 逐段文案**。
+2. **叙事**：写 `ccbp:Project/Kotonoha/notes/<name>-narrative.md` —— **一句主线 + 六段总表（段 / 幕 / 叙事功能 / 意象 / 收束句）+ 逐段文案**。
    - 叙事要有 **幕 / 转折 / 落点**；不是把资料分段念。
    - 一句主线形如「从液态到结晶」——给视觉定变质方向。
-3. **分段**：`data/segments.json` + `config.timeline.duration` = 末段 end。
+3. **分段**：`assets/data/segments.json` + `config.timeline.duration` = 末段 end。
 4. **分镜**：每段一张镜表（id / start–end / 文字 / 画面层 / 动效 / 转场）。**每镜以 2.5–4.5 s 为主；快切 0.9–1.9 s（4–5 连拍）与长收 8–11 s 混排——不许全片一条直线**。
 5. **写码**：`src/scenes/<film>/index.js` 装配 + `actN.js`（`K.shot` + kit）。
 6. **验**：`node tools/check.mjs` → `node tools/pick-selftest.mjs` → sheet 目视 → 起 preview → 给她看 → **她点头才 export**。
@@ -213,7 +213,7 @@ node tools/server.mjs                     # → http://127.0.0.1:5173/preview.ht
 | `{{类型}}` | 自述 / 产品 / 讲解 / 普通视频 | 自述 |
 | `{{语气}}` | 3–6 字 | 冷 → 暖 |
 | `{{素材}}` | 有无 | 无 |
-| `{{参考}}` | 路径 | `raw/world-execute-me-lyric-mv/` |
+| `{{参考}}` | 路径 | `research/raw/world-execute-me-lyric-mv/` |
 | `{{禁令}}` | 一句 | 不写 Kotonoha 自述 |
 | `{{本次重点}}` | 一句 | 先搭基建再做片 |
 
@@ -222,15 +222,15 @@ node tools/server.mjs                     # → http://127.0.0.1:5173/preview.ht
 ```
 主题：一片信息海洋里被捞出来的猫（Majordomo 自述）
 片长：6 分 05 · 类型：自述 · 语气：冷 → 暖
-素材：无 · 参考：raw/world-execute-me-lyric-mv/ · 禁令：不写 Kotonoha 自述
+素材：无 · 参考：research/raw/world-execute-me-lyric-mv/ · 禁令：不写 Kotonoha 自述
 本次重点：先做叙事稿，再做段 1 的 preview；她点头才进下一段
 ```
 
 ## 四、复用说明（换视频时改哪里）
 
-- **只换**：§二 九格 + `notes/<name>-narrative.md` + `data/segments.json` + `src/scenes/<film>/`。
+- **只换**：§二 九格 + `ccbp:Project/Kotonoha/notes/<name>-narrative.md` + `assets/data/segments.json` + `src/scenes/<film>/`。
 - **不动**：`src/engine/*`（kit / frame / frame-fx / pick / post）· `tools/*`（check / selftest / export / server / smoke）。
-- **基建升级**（新原语 / 新 fx token）→ 同轮改 §一 的词汇表 + `notes/refmv-effect-structure.md` 的判据。
+- **基建升级**（新原语 / 新 fx token）→ 同轮改 §一 的词汇表 + `ccbp:Project/Kotonoha/notes/refmv-effect-structure.md` 的判据。
 ﻿
 
 ---
@@ -276,7 +276,7 @@ node tools/server.mjs                     # → http://127.0.0.1:5173/preview.ht
 要叠两层就调两次（例：`K.pack('sea', …)` + `K.pack('beam', …)`）。
 **选类**：一段一个主导类别（段 2 线/轨 · 段 3 形/线 · 段 4 裂纹/碎片 · 段 5 六边形 · 段 6 放射/轨道），同段里同类混排、跨段不重复——「换段换词汇」是反「复用感高」的判据。
 
-**学科印象 34 个**（v2.49 · 2026-12-23）——各领域 / 学科 / 场景的印象；创意清单 → `notes/pack-impressions-2026-12-23.md`；一览 → `out/packs-sheet.png`（`node tools/pack-demo.mjs`）：
+**学科印象 34 个**（v2.49 · 2026-12-23）——各领域 / 学科 / 场景的印象；创意清单 → `ccbp:Project/Kotonoha/notes/pack-impressions-2026-12-23.md`；一览 → `out/packs-sheet.png`（`node tools/pack-demo.mjs`）：
 
 | 类 | pack | 一整套什么 | 常用 opts |
 |:--|:--|:--|:--|

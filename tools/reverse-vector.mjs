@@ -15,7 +15,7 @@ const AN = path.resolve(root, arg('in', 'out/reverse/analysis.json'));
 const OUT = path.resolve(root, arg('out', 'out/reverse'));
 const an = JSON.parse(fs.readFileSync(AN, 'utf8'));
 const cfg = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
-const segs = JSON.parse(fs.readFileSync(path.join(root, 'data/segments.json'), 'utf8'));
+const segs = JSON.parse(fs.readFileSync(path.join(root, 'assets/data/segments.json'), 'utf8'));
 const W = cfg.canvas.width, H = cfg.canvas.height, DUR = cfg.timeline.duration;
 const pal = an.palette.measured || { ground: [22, 22, 22], ink: [244, 241, 234], accent: [255, 91, 46], err: [255, 59, 59] };
 const c = (v) => Array.isArray(v) ? `rgb(${v.map((x) => Math.round(x)).join(',')})` : v;

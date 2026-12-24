@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""盘点 raw/ 下 8 个候选 clone：HEAD / commit 日期 / 文件数 / 体积。"""
+"""盘点 research/raw/ 下 8 个候选 clone：HEAD / commit 日期 / 文件数 / 体积。"""
 import os
 import subprocess
 import sys

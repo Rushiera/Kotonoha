@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""抓候选仓根目录结构（GitHub contents API）→ raw/github/structure/<owner>__<name>.txt"""
+"""抓候选仓根目录结构（GitHub contents API）→ research/raw/github/structure/<owner>__<name>.txt"""
 import json
 import os
 import sys

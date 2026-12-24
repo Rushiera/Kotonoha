@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""抓候选仓版本元数据（package.json / pyproject.toml / VERSION）→ raw/github/meta/ 并打印要点。"""
+"""抓候选仓版本元数据（package.json / pyproject.toml / VERSION）→ research/raw/github/meta/ 并打印要点。"""
 import json
 import os
 import sys

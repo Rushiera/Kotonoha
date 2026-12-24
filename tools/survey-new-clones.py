@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""盘点 raw/ 新增参考 clone：HEAD / date / 大小 / 文件数。"""
+"""盘点 research/raw/ 新增参考 clone：HEAD / date / 大小 / 文件数。"""
 import os
 import subprocess
 import sys

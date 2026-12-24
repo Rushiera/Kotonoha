@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GitHub 仓库搜索（反推 / 元素标记：视频文字检测 / 切点 / 目标分割）→ raw/github/search-reverse/<slug>.json + 摘要。
+"""GitHub 仓库搜索（反推 / 元素标记：视频文字检测 / 切点 / 目标分割）→ research/raw/github/search-reverse/<slug>.json + 摘要。
 
 用法：py-run search-github-reverse.py [start] [end]   （缺省全部）
 """

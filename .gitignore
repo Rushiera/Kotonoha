@@ -1,9 +1,9 @@
 # Kotonoha 忽略面
-raw/
-work/ref-mv-run/node_modules/
-work/ref-mv-run/out/
-work/sheets/
-work/ref-mv-run/data/lyrics.json
-work/practice/
+research/raw/
+research/work/ref-mv-run/node_modules/
+research/work/ref-mv-run/out/
+research/work/sheets/
+research/work/ref-mv-run/data/lyrics.json
+research/work/practice/
 node_modules/
 out/

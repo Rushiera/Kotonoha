@@ -20,7 +20,7 @@ const OUT = path.resolve(root, arg('out', 'out/reverse/vectors'));
 const AN_FILE = path.resolve(root, arg('analysis', 'out/reverse/analysis.json'));
 
 const cfg = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
-const segs = JSON.parse(fs.readFileSync(path.join(root, 'data/segments.json'), 'utf8'));
+const segs = JSON.parse(fs.readFileSync(path.join(root, 'assets/data/segments.json'), 'utf8'));
 const an = JSON.parse(fs.readFileSync(AN_FILE, 'utf8'));
 const W = cfg.canvas.width, H = cfg.canvas.height, FPS = cfg.canvas.fps || 30;
 const AW = 320, AH = 180, FB = AW * AH * 3, SC = W / AW; // 6
