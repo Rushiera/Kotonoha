@@ -94,6 +94,33 @@ try {
         check('pick 微调 → 按钮出现', shown.vis && shown.n > 0, `overrides=${shown.n}`);
       }
     }
+    // 「音画轨道」：bar 最左按钮 → 侧栏 91 帧窗口（前 30 + 后 60）→ 点轨道跳帧 → 可关
+    const trk0 = await page.evaluate(() => {
+      const bar = document.getElementById('bar');
+      const b = document.getElementById('tracksBtn');
+      return { first: !!bar && bar.firstElementChild === b, text: b ? b.textContent : '' };
+    });
+    check(`${promo.id} · 「音画轨道」按钮在 bar 最左`, trk0.first && trk0.text === '音画轨道');
+    await page.click('#tracksBtn');
+    await page.waitForFunction(() => document.getElementById('tracksPanel').classList.contains('open')
+      && /帧 \d+/.test(document.getElementById('tracksMeta').textContent), null, { timeout: 8000 });
+    const trk1 = await page.evaluate(() => {
+      const c = document.getElementById('tracksCanvas');
+      return { w: c.width, h: c.height, meta: document.getElementById('tracksMeta').textContent };
+    });
+    check(`${promo.id} · 音画轨道侧栏（${trk1.meta}）`, trk1.h > 60 && trk1.w > 300 && /-\d+ \/ \+\d+/.test(trk1.meta));
+    const before = await page.evaluate(() => +document.getElementById('tc').textContent);
+    const pt2 = await page.evaluate(() => {
+      const r = document.getElementById('tracksCanvas').getBoundingClientRect();
+      return { x: r.left + r.width - 24, y: r.top + 40 };
+    });
+    await page.mouse.click(pt2.x, pt2.y);
+    await page.waitForTimeout(650);
+    const after = await page.evaluate(() => +document.getElementById('tc').textContent);
+    check(`${promo.id} · 点轨道跳帧（${before.toFixed(2)} → ${after.toFixed(2)}）`, Math.abs(after - before) > 0.5);
+    await page.click('#tracksClose');
+    const closed = await page.evaluate(() => !document.getElementById('tracksPanel').classList.contains('open'));
+    check(`${promo.id} · 侧栏可关闭`, closed);
     check(`${promo.id} · 无页面错误`, errors.length === 0, errors.join(' | '));
     await page.close();
   }
