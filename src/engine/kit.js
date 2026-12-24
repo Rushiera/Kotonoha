@@ -2686,6 +2686,285 @@ const PACKS = {
     ctx.fill();
     ctx.restore();
   },
+
+  // ── 2026-12-24 扩展：科技感素材（ACS 会话追加 · 只追加 · 吃 o.x/o.y/o.r）────────
+  /** HUD 框：四角括线 + 上下 / 左右刻度 + 中心十字 + 沿框走的点。o: {x, y, r} */
+  hudframe(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 300) * (0.7 + 0.3 * d);
+    const hw = R * 0.92, hh = R * 0.58;
+    const x0 = cx - hw, x1 = cx + hw, y0 = cy - hh, y1 = cy + hh;
+    const L = R * 0.24;
+    ctx.save();
+    ctx.strokeStyle = alpha(pc.ink, 0.26 + 0.24 * d);
+    ctx.lineWidth = Math.max(1.4, R * 0.012);
+    ctx.beginPath();
+    ctx.moveTo(x0 + L, y0); ctx.lineTo(x0, y0); ctx.lineTo(x0, y0 + L);
+    ctx.moveTo(x1 - L, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + L);
+    ctx.moveTo(x0 + L, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - L);
+    ctx.moveTo(x1 - L, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - L);
+    ctx.stroke();
+    ctx.strokeStyle = alpha(pc.ink, 0.20 + 0.18 * d);
+    ctx.lineWidth = Math.max(1, R * 0.007);
+    ctx.beginPath();
+    const n = 26;
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + (2 * hw * i) / n;
+      const tl = i % 6 === 0 ? R * 0.085 : R * 0.042;
+      ctx.moveTo(x, y0 - tl); ctx.lineTo(x, y0);
+      ctx.moveTo(x, y1); ctx.lineTo(x, y1 + tl);
+    }
+    for (let i = 0; i <= 10; i++) {
+      const y = y0 + (2 * hh * i) / 10;
+      const tl = i % 5 === 0 ? R * 0.085 : R * 0.042;
+      ctx.moveTo(x0 - tl, y); ctx.lineTo(x0, y);
+      ctx.moveTo(x1, y); ctx.lineTo(x1 + tl, y);
+    }
+    ctx.stroke();
+    const c = R * 0.14;
+    ctx.strokeStyle = alpha(pc.accent, 0.5 + 0.32 * d);
+    ctx.lineWidth = Math.max(1.2, R * 0.012);
+    ctx.beginPath();
+    ctx.moveTo(cx - c, cy); ctx.lineTo(cx + c, cy);
+    ctx.moveTo(cx, cy - c); ctx.lineTo(cx, cy + c);
+    ctx.stroke();
+    const u = (((t * 0.22) % 1) + 1) % 1;
+    ctx.fillStyle = alpha(pc.accent, 0.88 * (0.5 + 0.5 * d));
+    ctx.beginPath(); ctx.arc(x0 + 2 * hw * u, y0, Math.max(2, R * 0.03), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  },
+
+  /** 状态灯：cols×rows 圆灯阵（多数暗 · 少数半亮 / 亮闪）。o: {x, y, r, cols, rows} */
+  statusled(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 180) * (0.7 + 0.3 * d);
+    const cols = o.cols ?? 10, rows = o.rows ?? 4;
+    const cw = (R * 2) / cols, ch = (R * 1.1) / rows;
+    const rr = Math.max(1.3, Math.min(cw, ch) * 0.27);
+    ctx.save();
+    for (let lv = 0; lv < 3; lv++) {
+      ctx.fillStyle = alpha(lv === 2 ? pc.accent : pc.ink, (lv === 2 ? 0.82 : lv === 1 ? 0.38 : 0.12) * (0.45 + 0.55 * d));
+      ctx.beginPath();
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const sd = i * 4.3 + j * 7.7 + 2.1;
+        const h = hash1(sd);
+        const bl = 0.5 + 0.5 * Math.sin(t * (1.1 + hash1(sd + 3) * 2.2) + hash1(sd + 5) * 6.28);
+        const cur = h > 0.82 ? (bl > 0.4 ? 2 : 0) : h > 0.45 ? 1 : 0;
+        if (cur !== lv) continue;
+        const px = cx - R + (i + 0.5) * cw, py = cy - (rows * ch) / 2 + (j + 0.5) * ch;
+        ctx.moveTo(px + rr, py);
+        ctx.arc(px, py, rr, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+  },
+
+  /** 数据流：cols 列短段下落（速度各异 · 少数 accent）。o: {x, y, r, cols} */
+  datastream(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 300) * (0.7 + 0.3 * d);
+    const cols = o.cols ?? 18;
+    const colW = (R * 2) / cols;
+    ctx.save();
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.fillStyle = alpha(pass ? pc.accent : pc.ink, (pass ? 0.52 : 0.32) * (0.4 + 0.6 * d));
+      ctx.beginPath();
+      for (let c = 0; c < cols; c++) {
+        const sd = c * 5.3 + 1.7;
+        const sp = 0.22 + hash1(sd + 2) * 0.5;
+        const off = (((t * sp + hash1(sd)) % 1) + 1) % 1;
+        for (let k = 0; k < 3; k++) {
+          const hot = hash1(sd + k * 1.9 + 7) > 0.8;
+          if (hot !== (pass === 1)) continue;
+          const u = (off + k / 3) % 1;
+          const y = cy - R * 0.72 + u * R * 1.44;
+          const len = R * (0.05 + hash1(sd + k * 3.1 + 5) * 0.11);
+          ctx.rect(cx - R + c * colW + colW * 0.3, y, Math.max(1.4, colW * 0.34), len);
+        }
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+  },
+
+  /** 电路：多条直角走线 + 端点焊盘 + 沿第一段走的脉冲。o: {x, y, r} */
+  circuit(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 260) * (0.7 + 0.3 * d);
+    const k = R / 260;
+    const n = 7;
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const sd = i * 6.7 + 1.3;
+      const y0 = cy - R * 0.72 + (i / (n - 1)) * R * 1.44;
+      const xa = cx - R * 0.92, xb = cx + R * 0.92;
+      const x1 = xa + R * (0.28 + hash1(sd) * 0.26);
+      const x2 = x1 + R * 0.16;
+      const yb = y0 + (hash1(sd + 2) - 0.5) * R * 0.36;
+      ctx.strokeStyle = alpha(pc.ink, 0.16 + 0.14 * d);
+      ctx.lineWidth = Math.max(1, 2.6 * k);
+      ctx.beginPath();
+      ctx.moveTo(xa, y0); ctx.lineTo(x1, y0); ctx.lineTo(x2, yb); ctx.lineTo(xb, yb);
+      ctx.stroke();
+      ctx.fillStyle = alpha(pc.ink, 0.5 + 0.3 * d);
+      ctx.beginPath();
+      ctx.arc(xa, y0, Math.max(1.6, 4.5 * k), 0, Math.PI * 2);
+      ctx.arc(xb, yb, Math.max(1.6, 4.5 * k), 0, Math.PI * 2);
+      ctx.fill();
+      const p = (((t * 0.42 + i * 0.17) % 1) + 1) % 1;
+      ctx.fillStyle = alpha(pc.accent, 0.85 * (0.5 + 0.5 * d));
+      ctx.beginPath(); ctx.arc(xa + (x1 - xa) * p, y0, Math.max(2, 5 * k), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  },
+
+  /** 线框球：经纬线 + 外圈 + 两条轨道环 + 卫星点。o: {x, y, r} */
+  globe(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 230) * (0.7 + 0.3 * d);
+    ctx.save();
+    for (let i = 1; i < 6; i++) {
+      const yy = cy - R + (i / 6) * 2 * R;
+      const rr = Math.sqrt(Math.max(0, 1 - Math.pow((yy - cy) / R, 2))) * R;
+      ctx.strokeStyle = alpha(pc.ink, 0.10 + 0.10 * d);
+      ctx.lineWidth = Math.max(1, R * 0.006);
+      ctx.beginPath(); ctx.ellipse(cx, yy, rr, Math.max(1, rr * 0.16), 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    for (let i = 0; i < 6; i++) {
+      const lon = (i / 6) * Math.PI + t * 0.16;
+      const rx = Math.max(1, Math.abs(Math.cos(lon)) * R);
+      ctx.strokeStyle = alpha(pc.ink, 0.10 + 0.10 * d);
+      ctx.lineWidth = Math.max(1, R * 0.006);
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, R, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.strokeStyle = alpha(pc.accent, 0.55 + 0.3 * d);
+    ctx.lineWidth = Math.max(1.2, R * 0.014);
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+    for (let k = 0; k < 2; k++) {
+      const rx = R * (1.28 + k * 0.16), ry = R * (0.34 - k * 0.1);
+      const rot = -0.42 + k * 0.3;
+      ctx.strokeStyle = alpha(pc.ink, 0.22 + 0.16 * d);
+      ctx.lineWidth = Math.max(1, R * 0.008);
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2); ctx.stroke();
+      const a = t * (0.5 + k * 0.23) + k * 2;
+      const px = cx + Math.cos(a) * rx * Math.cos(rot) - Math.sin(a) * ry * Math.sin(rot);
+      const py = cy + Math.cos(a) * rx * Math.sin(rot) + Math.sin(a) * ry * Math.cos(rot);
+      ctx.fillStyle = alpha(pc.accent, 0.9 * (0.5 + 0.5 * d));
+      ctx.beginPath(); ctx.arc(px, py, Math.max(2, R * 0.026), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  },
+
+  /** 同心环：3 圈弧仪表 + 刻度 + 中心点（多指标）。o: {x, y, r} */
+  ringmeter(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 200) * (0.7 + 0.3 * d);
+    ctx.save();
+    for (let k = 0; k < 3; k++) {
+      const rr = R * (1 - k * 0.22);
+      const A0 = -Math.PI * 0.5 + k * 0.5;
+      ctx.strokeStyle = alpha(pc.ink, 0.13 + 0.11 * d);
+      ctx.lineWidth = Math.max(2, R * 0.05);
+      ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+      const v = 0.3 + 0.34 * (0.5 + 0.5 * Math.sin(t * (0.7 + k * 0.23) + k * 1.4));
+      ctx.strokeStyle = alpha(k === 0 ? pc.accent : pc.ink, (k === 0 ? 0.85 : 0.5) * (0.5 + 0.5 * d));
+      ctx.lineWidth = Math.max(2.5, R * 0.06);
+      ctx.beginPath(); ctx.arc(cx, cy, rr, A0, A0 + Math.PI * 2 * v); ctx.stroke();
+      ctx.strokeStyle = alpha(pc.ink, 0.3 + 0.2 * d);
+      ctx.lineWidth = Math.max(1, R * 0.01);
+      ctx.beginPath();
+      for (let i = 0; i < 24; i++) {
+        const aa = (i / 24) * Math.PI * 2;
+        ctx.moveTo(cx + Math.cos(aa) * rr * 1.08, cy + Math.sin(aa) * rr * 1.08);
+        ctx.lineTo(cx + Math.cos(aa) * rr * (i % 6 === 0 ? 1.2 : 1.13), cy + Math.sin(aa) * rr * (i % 6 === 0 ? 1.2 : 1.13));
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = alpha(pc.accent, 0.9);
+    ctx.beginPath(); ctx.arc(cx, cy, Math.max(2, R * 0.05), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  },
+
+  /** 面板墙：cols×rows 小面板（框 + 顶栏 + 迷你条）。o: {x, y, r, cols, rows} */
+  panelgrid(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 300) * (0.7 + 0.3 * d);
+    const cols = o.cols ?? 3, rows = o.rows ?? 3;
+    const gap = R * 0.06;
+    const pw = (R * 2 - gap * (cols - 1)) / cols;
+    const ph = (R * 1.2 - gap * (rows - 1)) / rows;
+    ctx.save();
+    ctx.fillStyle = alpha(pc.ink, 0.04 + 0.04 * d);
+    ctx.beginPath();
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) ctx.rect(cx - R + i * (pw + gap), cy - R * 0.6 + j * (ph + gap), pw, ph);
+    ctx.fill();
+    ctx.strokeStyle = alpha(pc.ink, 0.2 + 0.16 * d);
+    ctx.lineWidth = Math.max(1, R * 0.006);
+    ctx.beginPath();
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) ctx.rect(cx - R + i * (pw + gap), cy - R * 0.6 + j * (ph + gap), pw, ph);
+    ctx.stroke();
+    ctx.fillStyle = alpha(pc.ink, 0.13 + 0.12 * d);
+    ctx.beginPath();
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) ctx.rect(cx - R + i * (pw + gap), cy - R * 0.6 + j * (ph + gap), pw, Math.max(2, ph * 0.2));
+    ctx.fill();
+    const nb = 5;
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.fillStyle = alpha(pass ? pc.accent : pc.ink, (pass ? 0.72 : 0.52) * (0.35 + 0.65 * d));
+      ctx.beginPath();
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const sd = i * 5.7 + j * 9.1 + 1.9;
+        const x0 = cx - R + i * (pw + gap), y0 = cy - R * 0.6 + j * (ph + gap);
+        for (let k = 0; k < nb; k++) {
+          const hot = hash1(sd + k * 3.3 + 7) > 0.72;
+          if (hot !== (pass === 1)) continue;
+          const hh = 0.18 + 0.6 * (0.5 + 0.5 * Math.sin(t * (1.1 + hash1(sd + k) * 1.6) + k * 0.9 + i + j));
+          const bw = (pw * 0.78) / nb;
+          ctx.rect(x0 + pw * 0.11 + k * bw, y0 + ph * 0.86 - hh * ph * 0.55, bw * 0.62, hh * ph * 0.55);
+        }
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+  },
+
+  /** 折线图：网格 + 逐点折线 + 右端动点（读数 / 趋势）。o: {x, y, r} */
+  sparkline(ctx, t, e, o = {}) {
+    const { W, H, cfg } = e, pc = cfg.palette, d = o.d ?? 1;
+    const cx = (o.x ?? 0.5) * W, cy = (o.y ?? 0.5) * H;
+    const R = (o.r ?? 260) * (0.7 + 0.3 * d);
+    const w = R * 2, h = R * 1.0, x0 = cx - R, y0 = cy - h / 2;
+    ctx.save();
+    ctx.strokeStyle = alpha(pc.ink, 0.12 + 0.1 * d);
+    ctx.lineWidth = Math.max(1, R * 0.006);
+    ctx.beginPath();
+    for (let i = 0; i <= 4; i++) { ctx.moveTo(x0, y0 + (h * i) / 4); ctx.lineTo(x0 + w, y0 + (h * i) / 4); }
+    for (let i = 0; i <= 8; i++) { ctx.moveTo(x0 + (w * i) / 8, y0); ctx.lineTo(x0 + (w * i) / 8, y0 + h); }
+    ctx.stroke();
+    const N = 40;
+    ctx.strokeStyle = alpha(pc.accent, 0.85 * (0.5 + 0.5 * d));
+    ctx.lineWidth = Math.max(1.6, R * 0.016);
+    ctx.beginPath();
+    let lx = x0, ly = cy;
+    for (let i = 0; i <= N; i++) {
+      const u = i / N;
+      const v = 0.5 + 0.32 * Math.sin(u * 12 + t * 1.4) * Math.sin(u * 3.1 + t * 0.6 + 1.2) + 0.1 * Math.sin(u * 31 + t * 2.2);
+      const x = x0 + u * w, y = y0 + h * (1 - Math.max(0.05, Math.min(0.95, v)));
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      lx = x; ly = y;
+    }
+    ctx.stroke();
+    ctx.fillStyle = alpha(pc.accent, 0.95);
+    ctx.beginPath(); ctx.arc(lx, ly, Math.max(2.5, R * 0.03), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  },
 };
 
 /** 小 skill 包入口：pack('sea', ctx, t, {W,H,cfg}, {d, gx}) → 可选 fx token。 */
