@@ -21,13 +21,20 @@ const BUILDERS = {
 
 // ── v2.3 转场 ────────────────────────────────────────────────
 // 默认硬切（快剪 0.75 s/镜）——不再逐镜 fade（逐镜 fade 出黑 = 看着一直在眨眼）。
-// 只在「换画面」的 11 个大切点上叠化（crossfade）：前一镜尾延 X 秒 fadeOut + 后一镜 fadeIn X。
+// 叠化（crossfade）只在「换画面」的切点上：前一镜尾延 X 秒 fadeOut + 后一镜 fadeIn X。
 // （X 取 0.6：step 0.25/0.2/0.1 都有 ≥3 个采样落在重叠里 → 原 key 的短命副本不会被判 shortText）
-const SOFT = [4.75, 12, 18, 24, 38, 53.25, 54, 69.25, 72, 80.25, 106.25];
+// v2.54：候选点按规则过滤 —— 只有「后镜长度 − X ≥ MIN_FULL」的切点才叠化。
+//   0.75 s 短镜做后镜时 fadeIn 0.6 会把全 alpha 吃剩 0.15 s（叠化三连中间镜）→ 不叠化，硬切。
+const SOFT_CAND = [4.75, 12, 18, 24, 38, 53.25, 54, 69.25, 72, 80.25, 106.25];
 const SOFT_X = 0.6;
+const MIN_FULL = 0.4;   // 后镜全 alpha 至少留 0.4 s
 
 function soften(shots) {
-  const near = (v) => SOFT.some((x) => Math.abs(x - v) < 1e-6);
+  const soft = SOFT_CAND.filter((p) => {
+    const inc = shots.find((s) => Math.abs(s.start - p) < 1e-6);
+    return !!inc && (inc.end - inc.start) - SOFT_X >= MIN_FULL - 1e-9;
+  });
+  const near = (v) => soft.some((x) => Math.abs(x - v) < 1e-6);
   for (const s of shots) {
     if (near(s.end)) { s.end += SOFT_X; s.fadeOut = SOFT_X; s.fadeEase = 'linear'; }
     if (near(s.start)) { s.fadeIn = SOFT_X; s.fadeEase = 'linear'; }
