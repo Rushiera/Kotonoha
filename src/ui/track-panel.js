@@ -1,18 +1,28 @@
-// track-panel.js — preview「音画轨道」侧栏（v2.59）。
+// track-panel.js — preview「音画轨道」侧栏（v2.60）。
 //   · 最上：整片进度条（#tracksProg · 点/拖跳帧 · 标出当前 91 帧窗口）
-//   · 音轨：**不用 wav** —— 直接 import 乐谱模块（scoreUrl → buildTheme(duration)）· 每乐器一轨（音高映射竖位 · 音符 = 时间块）
+//   · 音轨：不用 wav —— 直接 import 乐谱模块（buildTheme(duration)）· 每乐器一轨（音符块按音高落位）
 //   · 元素轨道：pick record key 行 × 帧列（当前帧前 30 + 后 60 帧）
-// 采集：逐帧 film.renderFrame → pick.records（只开面板 + 非播放时 · 去抖 140ms）。
-export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top, prog, film, pick, getT, seek, isPlaying, scoreUrl }) {
+//   · 模式：简略（只列窗口内在场元素）/ 详细（全片元素全表 · 首次切换时后台分片扫描）
+//   · 播放中：跟随（白线固定在第 30 列不动· 内容滚动）——帧缓存滑窗，每 tick 最多补采 1 帧
+// 画布为虚拟滚动（sticky 画布 + spacer · 只画可见行）——详细模式 1800 行也不炸画布。
+export function setupTrackPanel({ btn, panel, body, canvas, spacer, meta, closeBtn, top, prog, modeEl, film, pick, getT, seek, isPlaying, scoreUrl }) {
   const FPS = film.fps || 30;
   const TOTAL = Math.max(1, Math.round(film.duration * FPS));
   const PRE = 30, POST = 60;
   const ROW = 20, IROW = 28, HEAD = 26, SEP = 8, PAD = 8, LABW = 186;
 
   let open = false;
-  let cur = null;              // { fCur, f0, f1, lanes: [...] }
+  let cur = null;              // { fCur, f0, f1, lanes }
   let timer = null;
-  let scoreTracks = null;      // [{ voice, gain, notes:[[t,dur,midi,vel]], lo, hi }]
+  let mode = 'brief';          // brief | detail
+  let allElems = null;         // 详细：全片元素（按 firstFrame 排）
+  let allScan = { running: false, upTo: 0 };
+  let scrollY = 0;
+  let scrollRaf = 0;
+
+  // 滑窗帧缓存：frame → [{key,op,text,shot}]
+  const frameCache = new Map();
+  let scoreTracks = null;
   let scoreTried = false;
   let scoreLoad = null;
 
@@ -20,7 +30,7 @@ export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top,
   const colorOf = (op) => (op === 'text' ? '#ff8a5c' : op === 'image' ? '#7fcf9f' : '#4f9bd0');
   const INST_COLORS = { pad: '#9b8cf0', bass: '#3f9fd6', pluck: '#ffb14a', bell: '#7fd6a6', hat: '#8f98a3', kick: '#ff7a5c', snare: '#ffd166' };
 
-  // ── 乐谱（乐器轨）：浏览器直接 import theme 模块 ──────────────────
+  // ── 乐谱（乐器轨）────────────────────────────────────────────────
   function ensureScore() {
     if (scoreTried) return scoreLoad || Promise.resolve();
     scoreTried = true;
@@ -44,25 +54,85 @@ export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top,
     return scoreLoad;
   }
 
-  function collect(f0, f1) {
+  // ── 帧采集（缓存）────────────────────────────────────────────────
+  function collectFrame(f) {
+    film.renderFrame(f / FPS + 1e-4);
+    const recs = [];
+    const rr = pick.records;
+    for (let i = 0; i < rr.length; i++) {
+      const r = rr[i];
+      recs.push({ key: r.key, op: r.op, text: r.text || '', shot: r.shot || '' });
+    }
+    frameCache.set(f, recs);
+    return recs;
+  }
+  function ensureRange(f0, f1) {
+    let miss = 0;
+    for (let f = f0; f <= f1; f++) if (!frameCache.has(f)) miss++;
+    if (!miss) return false;
+    for (let f = f0; f <= f1; f++) if (!frameCache.has(f)) collectFrame(f);
+    film.renderFrame(getT());   // 还原当前帧
+    return true;
+  }
+  function lanesFromRange(f0, f1) {
     const n = f1 - f0 + 1;
     const map = new Map();
     for (let f = f0; f <= f1; f++) {
-      film.renderFrame(f / FPS + 1e-4);
-      const recs = pick.records;
-      for (let i = 0; i < recs.length; i++) {
-        const r = recs[i];
+      const arr = frameCache.get(f) || [];
+      for (let i = 0; i < arr.length; i++) {
+        const r = arr[i];
         let e = map.get(r.key);
         if (!e) {
-          e = { key: r.key, op: r.op, text: r.text || '', shot: r.shot || '', cells: new Uint8Array(n), first: f - f0, color: colorOf(r.op) };
+          e = { key: r.key, op: r.op, text: r.text, shot: r.shot, cells: new Uint8Array(n), first: f - f0, color: colorOf(r.op) };
           map.set(r.key, e);
         }
         e.cells[f - f0] = 1;
       }
     }
-    film.renderFrame(getT());   // 还原当前帧（canvas + pick.records）
     return [...map.values()].sort((a, b) =>
       a.first - b.first || ((a.op === 'text' ? 0 : 1) - (b.op === 'text' ? 0 : 1)) || a.key.localeCompare(b.key));
+  }
+
+  // ── 详细模式：全片元素扫描（分片，不阻塞）────────────────────────
+  function startAllScan() {
+    if (allScan.running || allElems) return;
+    allScan.running = true;
+    const map = new Map();
+    let f = 0;
+    const CHUNK = 36;
+    const step = () => {
+      const end = Math.min(TOTAL, f + CHUNK);
+      for (; f < end; f++) {
+        film.renderFrame(f / FPS + 1e-4);
+        const rr = pick.records;
+        for (let i = 0; i < rr.length; i++) {
+          const r = rr[i];
+          if (!map.has(r.key)) map.set(r.key, { key: r.key, op: r.op, text: r.text || '', shot: r.shot || '', firstFrame: f });
+        }
+      }
+      film.renderFrame(getT());
+      allScan.upTo = f;
+      if (f < TOTAL) {
+        if (open && mode === 'detail') meta.textContent = `详细扫描中… ${f}/${TOTAL} 帧 · 已见 ${map.size} 元素`;
+        setTimeout(step, 0);
+      } else {
+        allScan.running = false;
+        allElems = [...map.values()].sort((a, b) =>
+          a.firstFrame - b.firstFrame || ((a.op === 'text' ? 0 : 1) - (b.op === 'text' ? 0 : 1)) || a.key.localeCompare(b.key));
+        if (open) { updateMeta(); draw(); }
+      }
+    };
+    setTimeout(step, 0);
+  }
+
+  function detailLanes() {
+    const out = cur.lanes.slice();
+    const seen = new Set(out.map((e) => e.key));
+    for (const a of allElems) {
+      if (seen.has(a.key)) continue;
+      out.push({ key: a.key, op: a.op, text: a.text, shot: a.shot, cells: null, color: colorOf(a.op) });
+    }
+    return out;
   }
 
   function shortKey(key) {
@@ -70,7 +140,8 @@ export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top,
     const cs = parts[0] || '';
     const ord = parts[3] ? +parts[3] : 1;
     const m = /:(\d+):(\d+)$/.exec(cs);
-    const f = cs.split('/').pop() || '';
+    const tail = cs.split('/').pop() || '';
+    const f = tail.replace(/:\d+:\d+$/, '');
     const base = m ? `${f}:${m[1]}` : f;
     return ord > 1 ? `${base} #${ord}` : base;
   }
@@ -91,6 +162,7 @@ export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top,
     const n = cur ? cur.f1 - cur.f0 + 1 : 1;
     return { cssW, gx, gw, cw: gw / n, n };
   };
+  const curLanes = () => (mode === 'detail' && allElems ? detailLanes() : cur ? cur.lanes : []);
 
   // ── 最上：整片进度条 ────────────────────────────────────────────
   function drawProg() {
@@ -142,55 +214,66 @@ export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top,
     window.addEventListener('mouseup', () => { dragging = false; });
   }
 
-  // ── 主画布：标尺 → 乐器轨 → 元素轨 ──────────────────────────────
+  // ── 主画布（虚拟滚动：只画可见行）──────────────────────────────
   function draw() {
     if (!cur) return;
-    const lanes = cur.lanes;
+    const lanes = curLanes();
     const inst = scoreTracks || [];
     const { cssW, gx, gw, cw, n } = metrics();
-    const H = HEAD + inst.length * IROW + SEP + lanes.length * ROW + 12;
+    const totalH = HEAD + inst.length * IROW + SEP + lanes.length * ROW + 12;
+    const viewH = Math.max(120, body.clientHeight || 400);
+    const cvH = Math.min(totalH, viewH);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(H * dpr);
+    canvas.height = Math.round(cvH * dpr);
     canvas.style.width = cssW + 'px';
-    canvas.style.height = H + 'px';
+    canvas.style.height = cvH + 'px';
+    if (spacer) spacer.style.height = Math.max(0, totalH - cvH) + 'px';
+    const sy = Math.max(0, Math.min(body.scrollTop || 0, Math.max(0, totalH - cvH)));
+    scrollY = sy;
     const g = canvas.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#0c0c0e';
-    g.fillRect(0, 0, cssW, H);
+    g.fillRect(0, 0, cssW, cvH);
+    const vy0 = sy, vy1 = sy + cvH;
 
     // 标尺（相对当前帧）
-    g.font = '10px Consolas, monospace';
-    g.textBaseline = 'middle';
-    g.textAlign = 'center';
-    for (let rel = -PRE; rel <= POST; rel += 10) {
-      const f = cur.fCur + rel;
-      if (f < cur.f0 || f > cur.f1) continue;
-      const x = gx + (f - cur.f0) * cw + cw / 2;
-      g.fillStyle = '#8b98a6';
-      g.fillText(rel === 0 ? '0' : rel > 0 ? `+${rel}` : String(rel), x, 12);
-      g.fillStyle = '#26262b';
-      g.fillRect(Math.round(x) - 0.5, 20, 1, 6);
+    if (vy0 < HEAD) {
+      g.font = '10px Consolas, monospace';
+      g.textBaseline = 'middle';
+      g.textAlign = 'center';
+      for (let rel = -PRE; rel <= POST; rel += 10) {
+        const f = cur.fCur + rel;
+        if (f < cur.f0 || f > cur.f1) continue;
+        const x = gx + (f - cur.f0) * cw + cw / 2;
+        g.fillStyle = '#8b98a6';
+        g.fillText(rel === 0 ? '0' : rel > 0 ? `+${rel}` : String(rel), x, 12 - sy);
+        g.fillStyle = '#26262b';
+        g.fillRect(Math.round(x) - 0.5, 20 - sy, 1, 6);
+      }
     }
 
-    // 乐器轨（每乐器一行 · 音符块按音高落位）
+    // 乐器轨
     const t0s = cur.f0 / FPS, t1s = (cur.f1 + 1) / FPS;
     const secW = gw / Math.max(1e-6, t1s - t0s);
     let y = HEAD;
     g.font = '11px Consolas, monospace';
     g.textAlign = 'left';
+    g.textBaseline = 'middle';
     for (let k = 0; k < inst.length; k++) {
-      const tr = inst[k];
       const yy = y + k * IROW;
+      if (yy + IROW < vy0 || yy > vy1) continue;
+      const tr = inst[k];
+      const drawY = yy - sy;
       g.fillStyle = k % 2 ? '#0e0e11' : '#101014';
-      g.fillRect(0, yy, cssW, IROW);
+      g.fillRect(0, drawY, cssW, IROW);
       const col = INST_COLORS[tr.voice] || '#9aa4ae';
       let cnt = 0;
       for (const nt of tr.notes) if (nt[0] + nt[1] > t0s && nt[0] < t1s) cnt++;
       g.fillStyle = col;
-      g.fillRect(PAD, yy + IROW / 2 - 3, 6, 6);
+      g.fillRect(PAD, drawY + IROW / 2 - 3, 6, 6);
       g.fillStyle = '#cfd8e3';
-      g.fillText(fit(g, `♪ ${tr.voice} · ${cnt}`, LABW - 16), PAD + 12, yy + IROW / 2 + 0.5);
+      g.fillText(fit(g, `♪ ${tr.voice} · ${cnt}`, LABW - 16), PAD + 12, drawY + IROW / 2 + 0.5);
       g.fillStyle = col;
       for (const nt of tr.notes) {
         const a = Math.max(nt[0], t0s), b = Math.min(nt[0] + nt[1], t1s);
@@ -198,21 +281,25 @@ export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top,
         const x = gx + (a - t0s) * secW;
         const w = Math.max(2, (b - a) * secW - 1);
         const v = tr.hi > tr.lo ? (nt[2] - tr.lo) / (tr.hi - tr.lo) : 0.5;
-        const by = yy + IROW - 6 - v * (IROW - 12);
+        const by = drawY + IROW - 6 - v * (IROW - 12);
         g.fillRect(x, by, w, 4);
       }
     }
     y += inst.length * IROW;
 
     // 分隔（乐器 ↔ 元素）
-    g.fillStyle = '#1e1e24';
-    g.fillRect(0, y + Math.floor(SEP / 2), cssW, 1);
+    if (y + SEP > vy0 && y < vy1) {
+      g.fillStyle = '#1e1e24';
+      g.fillRect(0, y + Math.floor(SEP / 2) - sy, cssW, 1);
+    }
     y += SEP;
 
-    // 元素轨道
-    for (let i = 0; i < lanes.length; i++) {
+    // 元素轨道（只画可见行）
+    const i0 = Math.max(0, Math.floor((vy0 - y) / ROW));
+    const i1 = Math.min(lanes.length - 1, Math.ceil((vy1 - y) / ROW));
+    for (let i = i0; i <= i1; i++) {
       const e = lanes[i];
-      const yy = y + i * ROW;
+      const yy = y + i * ROW - sy;
       if (i % 2 === 0) {
         g.fillStyle = '#0e0e11';
         g.fillRect(0, yy, cssW, ROW);
@@ -222,45 +309,97 @@ export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top,
       g.fillStyle = e.op === 'text' ? '#dfe7ef' : '#a9b6c3';
       g.font = '11px Consolas, monospace';
       g.fillText(fit(g, labelOf(e), LABW - 16), PAD + 12, yy + ROW / 2 + 0.5);
-      g.fillStyle = e.color;
-      for (let c = 0; c < n; c++) {
-        if (e.cells[c]) g.fillRect(Math.round(gx + c * cw), yy + 3, Math.max(1, Math.ceil(cw) - 1), ROW - 6);
+      if (e.cells) {
+        g.fillStyle = e.color;
+        for (let c = 0; c < n; c++) {
+          if (e.cells[c]) g.fillRect(Math.round(gx + c * cw), yy + 3, Math.max(1, Math.ceil(cw) - 1), ROW - 6);
+        }
       }
     }
 
-    // 当前帧竖线 + 顶三角
+    // 当前帧竖线 + 顶三角（白线：跟随播放时固定在第 30 列）
     const cx = gx + (cur.fCur - cur.f0) * cw + cw / 2;
     g.fillStyle = '#f4f1ea';
-    g.fillRect(Math.round(cx) - 0.5, 0, 1, H);
+    g.fillRect(Math.round(cx) - 0.5, 0, 1, cvH);
     g.beginPath();
     g.moveTo(cx - 4, 0); g.lineTo(cx + 4, 0); g.lineTo(cx, 7);
     g.closePath();
     g.fill();
   }
 
+  body.addEventListener('scroll', () => {
+    if (!open || scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; if (open) draw(); });
+  });
+  window.addEventListener('resize', () => { if (open) draw(); });
+
+  // ── meta / 模式 ────────────────────────────────────────────────
   function updateMeta() {
     if (!cur) return;
     const nInst = scoreTracks ? scoreTracks.length : 0;
-    meta.textContent = `帧 ${cur.fCur} · t ${getT().toFixed(3)} s · 窗口 f${cur.f0}–f${cur.f1}（-${cur.fCur - cur.f0} / +${cur.f1 - cur.fCur}）· 乐 ${nInst} 轨 · 元素 ${cur.lanes.length} 轨`;
+    let elemTxt;
+    if (mode === 'detail') {
+      elemTxt = allElems ? `元素 全片 ${allElems.length}（窗内 ${cur.lanes.length}）`
+        : allScan.running ? `元素 详细扫描 ${allScan.upTo}/${TOTAL}` : `元素 ${cur.lanes.length}`;
+    } else elemTxt = `元素 ${cur.lanes.length} 轨`;
+    meta.textContent = `帧 ${cur.fCur} · t ${getT().toFixed(3)} s · 窗口 f${cur.f0}–f${cur.f1}（-${cur.fCur - cur.f0} / +${cur.f1 - cur.fCur}）· 乐 ${nInst} 轨 · ${elemTxt}`;
+  }
+  function syncModeBtns() {
+    if (!modeEl) return;
+    for (const b of modeEl.querySelectorAll('button')) b.classList.toggle('on', b.dataset.m === mode);
+  }
+  function setMode(m) {
+    if (m !== 'brief' && m !== 'detail') return;
+    if (mode === m) return;
+    mode = m;
+    syncModeBtns();
+    if (mode === 'detail' && !allElems && !allScan.running) startAllScan();
+    updateMeta();
+    draw();
+  }
+  if (modeEl) {
+    modeEl.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.m) setMode(b.dataset.m);
+    });
+    syncModeBtns();
   }
 
+  // ── 窗口装配 ───────────────────────────────────────────────────
   function build(fCur) {
     if (!open) return;
     fCur = Math.max(0, Math.min(TOTAL - 1, fCur));
     const f0 = Math.max(0, fCur - PRE);
     const f1 = Math.min(TOTAL - 1, fCur + POST);
-    cur = { fCur, f0, f1, lanes: collect(f0, f1) };
+    ensureRange(f0, f1);
+    cur = { fCur, f0, f1, lanes: lanesFromRange(f0, f1) };
     updateMeta();
     draw();
     drawProg();
     ensureScore();
   }
 
+  // 播放中跟随：白线固定（列 30）· 内容滚动 · 每 tick 至多补采 1 帧
+  function follow(fCur) {
+    const f0 = Math.max(0, fCur - PRE);
+    const f1 = Math.min(TOTAL - 1, fCur + POST);
+    ensureRange(f0, f1);
+    cur = { fCur, f0, f1, lanes: lanesFromRange(f0, f1) };
+    for (const k of [...frameCache.keys()]) if (k < f0 - PRE) frameCache.delete(k);
+    draw();
+    if (fCur % 6 === 0) updateMeta();
+    drawProg();
+  }
+
   function schedule(tNow) {
     if (!open) return;
-    drawProg();                       // 进度条跟手（播放/拖动都动）
-    if (isPlaying()) return;          // 播放中：轨道窗口冻结
+    drawProg();
     const fCur = frameOf(tNow);
+    if (isPlaying()) {
+      if (cur && cur.fCur === fCur) return;
+      follow(fCur);
+      return;
+    }
     if (cur && cur.fCur === fCur) return;
     clearTimeout(timer);
     timer = setTimeout(() => build(frameOf(getT())), 140);
@@ -270,7 +409,7 @@ export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top,
     open = v;
     panel.classList.toggle('open', open);
     btn.classList.toggle('on', open);
-    if (open) build(frameOf(getT()));
+    if (open) { body.scrollTop = 0; build(frameOf(getT())); }
     else clearTimeout(timer);
   }
 
@@ -290,7 +429,7 @@ export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top,
   canvas.addEventListener('mousemove', (e) => {
     if (!cur) return;
     const r = canvas.getBoundingClientRect();
-    const y = e.clientY - r.top;
+    const y = e.clientY - r.top + scrollY;
     const nInst = scoreTracks ? scoreTracks.length : 0;
     const instEnd = HEAD + nInst * IROW;
     if (y >= HEAD && y < instEnd && nInst) {
@@ -302,9 +441,10 @@ export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top,
       canvas.title = `♪ ${tr.voice} · gain ${tr.gain} · 窗口内 ${cnt} 音（共 ${tr.notes.length}）`;
       return;
     }
+    const lanes = curLanes();
     const row = Math.floor((y - instEnd - SEP) / ROW);
-    if (y < instEnd + SEP || row < 0 || row >= cur.lanes.length) { canvas.title = ''; return; }
-    const e2 = cur.lanes[row];
+    if (y < instEnd + SEP || row < 0 || row >= lanes.length) { canvas.title = ''; return; }
+    const e2 = lanes[row];
     canvas.title = `${e2.key}\nshot: ${e2.shot} · op: ${e2.op}${e2.text ? `\ntext: ${e2.text}` : ''}`;
   });
 
@@ -314,6 +454,17 @@ export function setupTrackPanel({ btn, panel, body, canvas, meta, closeBtn, top,
     close: () => setOpen(false),
     schedule,
     build,
-    stats: () => ({ inst: scoreTracks ? scoreTracks.length : 0, lanes: cur ? cur.lanes.length : 0, prog: !!prog }),
+    setMode,
+    stats: () => ({
+      inst: scoreTracks ? scoreTracks.length : 0,
+      lanes: cur ? cur.lanes.length : 0,
+      mode,
+      total: allElems ? allElems.length : 0,
+      scanning: allScan.running,
+      fCur: cur ? cur.fCur : -1,
+      f0: cur ? cur.f0 : -1,
+      lineCol: cur ? cur.fCur - cur.f0 : -1,
+      prog: !!prog,
+    }),
   };
 }

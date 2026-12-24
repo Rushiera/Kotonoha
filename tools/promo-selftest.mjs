@@ -131,6 +131,25 @@ try {
     const tProg = await page.evaluate(() => +document.getElementById('tc').textContent);
     const dur = await page.evaluate(() => window.__preview.duration);
     check(`${promo.id} · 进度条点 80% 跳帧（t=${tProg.toFixed(2)} / ${dur}s）`, Math.abs(tProg - dur * 0.8) < dur * 0.08);
+    // 播放跟随：白线固定第 30 列 · 窗口内容滚动
+    await page.evaluate((d) => window.__preview.setT(d * 0.4), dur);
+    await page.waitForTimeout(350);
+    await page.click('#play');
+    await page.waitForTimeout(500);
+    const s1 = await page.evaluate(() => window.__preview.tracks.stats());
+    await page.waitForTimeout(500);
+    const s2 = await page.evaluate(() => window.__preview.tracks.stats());
+    await page.click('#play');
+    check(`${promo.id} · 播放跟随：白线固定列 ${s1.lineCol}/${s2.lineCol} · 窗口滚动 f0 ${s1.f0}→${s2.f0}`,
+      s1.lineCol === 30 && s2.lineCol === 30 && s2.f0 > s1.f0 && s2.fCur > s1.fCur);
+    // 详细模式：全片元素全表（后台分片扫描）· 简略只列窗内
+    await page.click('#tracksMode button[data-m="detail"]');
+    await page.waitForFunction(() => window.__preview.tracks.stats().total > 0, null, { timeout: 60000 });
+    const sd = await page.evaluate(() => window.__preview.tracks.stats());
+    check(`${promo.id} · 详细模式：全片 ${sd.total} 元素（窗内 ${sd.lanes}）≥ 简略`, sd.mode === 'detail' && sd.total >= sd.lanes && sd.total > 0);
+    await page.click('#tracksMode button[data-m="brief"]');
+    const sb = await page.evaluate(() => window.__preview.tracks.stats());
+    check(`${promo.id} · 切回简略（lanes=${sb.lanes}）`, sb.mode === 'brief');
     await page.click('#tracksClose');
     const closed = await page.evaluate(() => !document.getElementById('tracksPanel').classList.contains('open'));
     check(`${promo.id} · 侧栏可关闭`, closed);

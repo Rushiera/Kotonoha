@@ -37,7 +37,11 @@
   #tracksMeta { color: #7d8b99; font: 11px Consolas, monospace; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #tracksClose { background: #1e1e1e; color: #bbb; border: 1px solid #333; border-radius: 4px; padding: 2px 8px; cursor: pointer; }
   #tracksBody { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 6px 2px 12px 6px; }
-  #tracksCanvas { display: block; }
+  #tracksCanvas { display: block; position: sticky; top: 0; }
+  #tracksSpacer { width: 1px; }
+  #tracksMode { display: flex; gap: 2px; flex: none; }
+  #tracksMode button { background: #1a1a1d; color: #8b98a6; border: 1px solid #2c2c31; padding: 1px 8px; font: 11px system-ui, sans-serif; cursor: pointer; border-radius: 3px; }
+  #tracksMode button.on { color: #111; background: #ff8a5c; border-color: #ff8a5c; font-weight: 600; }
   body.export #tracksPanel { display: none !important; }
   body.export #stage { padding: 0; gap: 0; }
   body.export #bar, body.export #pick, body.export #segs, body.export #promos { display: none; }
@@ -64,10 +68,11 @@
   <div id="tracksHead">
     <span id="tracksTitle">音画轨道</span>
     <span id="tracksMeta"></span>
+    <span id="tracksMode"><button data-m="brief" class="on">简略</button><button data-m="detail">详细</button></span>
     <button id="tracksClose" title="关闭">×</button>
   </div>
   <div id="tracksTop"><canvas id="tracksProg" title="整片进度 · 点击 / 拖动跳帧"></canvas></div>
-  <div id="tracksBody"><canvas id="tracksCanvas"></canvas></div>
+  <div id="tracksBody"><canvas id="tracksCanvas"></canvas><div id="tracksSpacer"></div></div>
 </div>
 <script type="module">
 import { createFilm } from './src/engine/frame.js';
@@ -240,10 +245,12 @@ if (isExport) {
     panel: document.getElementById('tracksPanel'),
     body: document.getElementById('tracksBody'),
     canvas: document.getElementById('tracksCanvas'),
+    spacer: document.getElementById('tracksSpacer'),
     meta: document.getElementById('tracksMeta'),
     closeBtn: document.getElementById('tracksClose'),
     top: document.getElementById('tracksTop'),
     prog: document.getElementById('tracksProg'),
+    modeEl: document.getElementById('tracksMode'),
     film, pick: Pick,
     getT: () => t,
     seek: (tt) => { stop(); setT(tt); syncAudio(); },
