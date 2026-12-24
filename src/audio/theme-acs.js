@@ -1,9 +1,10 @@
-// src/audio/theme-acs.js — 「ACS」宣传片 v4 主题曲（代码即乐谱 · 120 s · 5 幕动态）
+// src/audio/theme-acs.js — 「ACS」宣传片 v5 主题曲（代码即乐谱 · 120 s · 5 幕动态）
 // 96 BPM · 4/4（拍 0.625 s · 小节 2.5 s · 120 s = 48 小节）· 8 小节循环 Cm–Ab–Eb–Bb–Cm–Ab–Fm–Bb
-// 幕（对画面 v4 5 幕：0–25 回执 / 25–50 假成功 / 50–90 机制 / 90–105 边界 / 105–120 收）
-//   0–5 冷（bar 0 真静默）· 5–10 信 · 10–17.5 起 · 17.5 撞（白场）· 20–25 真 · 25–30 问
-//   30–45 假成功 · 45–50 三层 · 50–62.5 main1 · 62.5–75 main1b · 75–85 峰 · 85–90 断前
-//   90–105 断（drop：无鼓）· 105–110 升 · 110–117.5 终 · 117.5–120 收
+// 幕（对画面 v5 5 幕：0–22.5 打开面板 / 22.5–45 选目标 / 45–80 命令台 / 80–105 回读 / 105–120 收）
+//   0–5 冷（bar 0 真静默）· 5–12.5 概览 · 12.5–22.5 自检 · 22.5–30 目标档案 · 30–37.5 抽屉
+//   37.5–45 判形 · 45–60 main1（命令台）· 60–70 main1b（span）· 70–80 峰（evidence / 闸 / end）
+//   80–90 断前（回读）· 90–105 断（drop：无鼓 · 三产物 / verdict / 归因）· 105–110 升（边界）
+//   110–117.5 终（白场）· 117.5–120 收
 // 重摇：node tools/synth.mjs --score src/audio/theme-acs.js --out promos/acs/score.wav
 import { note, chord } from '../engine/score.js';
 
@@ -34,23 +35,21 @@ const MEL = [
   ['D5', 'F5', 'Bb5', 'D6'],
 ];
 
-// 48 小节按幕切（1 小节 = 2.5 s）—— v4 幕界：25 / 50 / 90 / 105
+// 48 小节按幕切（1 小节 = 2.5 s）—— v5 幕界：22.5 / 45 / 80 / 105
 function secOf(i) {
-  if (i < 2) return 'cold';       // 0–5      冷开（bar 0 真静默）
-  if (i < 4) return 'believe';    // 5–10     它说：成了
-  if (i < 7) return 'build0';     // 10–17.5  你信了
-  if (i < 8) return 'hit';        // 17.5–20  回执不是证据（白场）
-  if (i < 10) return 'truth';     // 20–25    回读才是
-  if (i < 12) return 'ask';       // 25–30    信了回执会怎样
-  if (i < 18) return 'cost';      // 30–45    三种假成功
-  if (i < 20) return 'three';     // 45–50    三层验证
-  if (i < 25) return 'main1';     // 50–62.5  那怎么回读 / ACS
-  if (i < 30) return 'main1b';    // 62.5–75  Run / evidence
-  if (i < 34) return 'peak';      // 75–85    verdict / gate / retry
-  if (i < 36) return 'prebreak';  // 85–90    attr / limited
-  if (i < 42) return 'break';     // 90–105   代价 / 边界
-  if (i < 44) return 'rise';      // 105–110  自检
-  if (i < 47) return 'final';     // 110–117.5 终
+  if (i < 2) return 'cold';       // 0–5       冷开（bar 0 真静默）
+  if (i < 5) return 'believe';    // 5–12.5    概览
+  if (i < 9) return 'build0';     // 12.5–22.5 自检
+  if (i < 12) return 'cost';      // 22.5–30   目标档案
+  if (i < 15) return 'three';     // 30–37.5   目标抽屉
+  if (i < 18) return 'ask';       // 37.5–45   判形总表
+  if (i < 24) return 'main1';     // 45–60     命令台 / begin
+  if (i < 28) return 'main1b';    // 60–70     span
+  if (i < 32) return 'peak';      // 70–80     evidence / 两闸 / end
+  if (i < 36) return 'prebreak';  // 80–90     回读 trace
+  if (i < 42) return 'break';     // 90–105    三产物 / verdict / 归因
+  if (i < 44) return 'rise';      // 105–110   边界
+  if (i < 47) return 'final';     // 110–117.5 白场
   return 'tail';                  // 117.5–120 收
 }
 
@@ -185,19 +184,21 @@ export function buildTheme(duration = DURATION) {
     }
   }
 
-  // 跨幕撞点（按画面秒对齐 v4）
-  impact.push([17.5, 0.5, 36, 0.85]);
-  crash.push([17.5, 0.5, 60, 0.5]);
-  [28.0, 32.5, 37.0].forEach((tt) => rim.push([tt, 0.02, 60, 0.42]));
-  impact.push([50.0, 0.4, 36, 0.6]);
-  crash.push([50.0, 0.5, 60, 0.45]);
-  crash.push([62.5, 0.5, 60, 0.5]);
-  crash.push([75.0, 0.5, 60, 0.55]);
-  impact.push([90.0, 0.6, 33, 0.55]);
+  // 跨幕撞点（按画面秒对齐 v5：22.5 / 45 / 80 / 105 / 111）
+  impact.push([22.5, 0.45, 36, 0.62]);
+  crash.push([22.5, 0.5, 60, 0.42]);
+  impact.push([45.0, 0.5, 36, 0.8]);
+  crash.push([45.0, 0.5, 60, 0.5]);
+  crash.push([60.0, 0.5, 60, 0.5]);
+  crash.push([70.0, 0.5, 60, 0.55]);
+  impact.push([80.0, 0.5, 33, 0.62]);
+  crash.push([80.0, 0.5, 60, 0.48]);
+  impact.push([90.0, 0.5, 33, 0.5]);
   crash.push([105.0, 0.5, 60, 0.55]);
-  impact.push([109.5, 0.6, 33, 0.85]);
-  crash.push([109.5, 0.5, 60, 0.5]);
-  impact.push([113.5, 0.5, 36, 0.5]);
+  impact.push([111.0, 0.6, 33, 0.85]);
+  crash.push([111.0, 0.5, 60, 0.5]);
+  crash.push([115.5, 0.4, 60, 0.45]);
+  [23.1, 30.2, 38.6, 45.4, 51.6, 67.1, 73.1, 80.4, 89.0, 95.5, 100.6, 105.3].forEach((tt) => rim.push([tt, 0.02, 60, 0.42]));
 
   return {
     title: 'kotonoha-acs', bpm: BPM, beatsPerBar: BEATS, duration, sampleRate: 44100, peak: 0.42,
