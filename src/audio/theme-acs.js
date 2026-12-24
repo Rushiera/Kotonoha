@@ -1,10 +1,10 @@
-// src/audio/theme-acs.js — 「ACS」宣传片 v5 主题曲（代码即乐谱 · 120 s · 5 幕动态）
+// src/audio/theme-acs.js — 「ACS」宣传片 v6 主题曲（代码即乐谱 · 120 s · 5 幕动态）
 // 96 BPM · 4/4（拍 0.625 s · 小节 2.5 s · 120 s = 48 小节）· 8 小节循环 Cm–Ab–Eb–Bb–Cm–Ab–Fm–Bb
-// 幕（对画面 v5 5 幕：0–22.5 打开面板 / 22.5–45 选目标 / 45–80 命令台 / 80–105 回读 / 105–120 收）
-//   0–5 冷（bar 0 真静默）· 5–12.5 概览 · 12.5–22.5 自检 · 22.5–30 目标档案 · 30–37.5 抽屉
-//   37.5–45 判形 · 45–60 main1（命令台）· 60–70 main1b（span）· 70–80 峰（evidence / 闸 / end）
-//   80–90 断前（回读）· 90–105 断（drop：无鼓 · 三产物 / verdict / 归因）· 105–110 升（边界）
-//   110–117.5 终（白场）· 117.5–120 收
+// 幕（对画面 v6：0–27.5 假成功 / 27.5–42.5 接什么 / 42.5–82.5 一次 Run / 82.5–100 回读 / 100–120 收）
+//   0–5 冷（bar 0 真静默）· 5–12.5 0004 · 12.5–20 三种假成功 · 20–27.5 它是什么 · 27.5–35 漏斗
+//   35–42.5 livo 抽屉 · 42.5–50 main1（begin）· 50–57.5 main1b（span）· 57.5–70 峰（evidence 对照）
+//   70–77.5 main1（两闸）· 77.5–82.5 断前（end · 回执到手）· 82.5–97.5 断（drop：回读对账 / verdict）
+//   97.5–110 升（归因 → 边界）· 110–115 终（白场）· 115–120 收
 // 重摇：node tools/synth.mjs --score src/audio/theme-acs.js --out promos/acs/score.wav
 import { note, chord } from '../engine/score.js';
 
@@ -35,22 +35,23 @@ const MEL = [
   ['D5', 'F5', 'Bb5', 'D6'],
 ];
 
-// 48 小节按幕切（1 小节 = 2.5 s）—— v5 幕界：22.5 / 45 / 80 / 105
+// 48 小节按幕切（1 小节 = 2.5 s）—— v6 幕界：27.5 / 42.5 / 82.5 / 100 / 110 / 115
 function secOf(i) {
-  if (i < 2) return 'cold';       // 0–5       冷开（bar 0 真静默）
-  if (i < 5) return 'believe';    // 5–12.5    概览
-  if (i < 9) return 'build0';     // 12.5–22.5 自检
-  if (i < 12) return 'cost';      // 22.5–30   目标档案
-  if (i < 15) return 'three';     // 30–37.5   目标抽屉
-  if (i < 18) return 'ask';       // 37.5–45   判形总表
-  if (i < 24) return 'main1';     // 45–60     命令台 / begin
-  if (i < 28) return 'main1b';    // 60–70     span
-  if (i < 32) return 'peak';      // 70–80     evidence / 两闸 / end
-  if (i < 36) return 'prebreak';  // 80–90     回读 trace
-  if (i < 42) return 'break';     // 90–105    三产物 / verdict / 归因
-  if (i < 44) return 'rise';      // 105–110   边界
-  if (i < 47) return 'final';     // 110–117.5 白场
-  return 'tail';                  // 117.5–120 收
+  if (i < 2) return 'cold';        // 0–5        冷开（bar 0 真静默）
+  if (i < 5) return 'believe';     // 5–12.5     0004 一条 Run
+  if (i < 8) return 'build0';      // 12.5–20    三种假成功
+  if (i < 11) return 'cost';       // 20–27.5    它是什么
+  if (i < 14) return 'three';      // 27.5–35    漏斗
+  if (i < 17) return 'ask';        // 35–42.5    livo 抽屉
+  if (i < 20) return 'main1';      // 42.5–50    begin
+  if (i < 23) return 'main1b';     // 50–57.5    spans
+  if (i < 28) return 'peak';       // 57.5–70    evidence（UNVERIFIED → EFFECTIVE）
+  if (i < 31) return 'main1';      // 70–77.5    两闸
+  if (i < 33) return 'prebreak';   // 77.5–82.5  end（回执到手 · 抽空）
+  if (i < 39) return 'break';      // 82.5–97.5  回读（对账 / verdict）
+  if (i < 44) return 'rise';       // 97.5–110   归因 → 边界
+  if (i < 46) return 'final';      // 110–115    白场
+  return 'tail';                   // 115–120    落款
 }
 
 export function buildTheme(duration = DURATION) {
@@ -113,7 +114,7 @@ export function buildTheme(duration = DURATION) {
       kick.push([t0, 0.18, 40, 0.6], [t0 + BEAT * 2, 0.18, 40, 0.5]);
       for (let k = 0; k < 8; k++) hat.push(note('C6', t0 + k * (BEAT / 2), 0.05, k % 2 ? 0.26 : 0.4));
       for (let k = 0; k < 8; k++) marimba.push(note(c.tones[ARP8[k]], t0 + k * (BEAT / 2), BEAT * 0.4, k % 4 === 0 ? 0.62 : 0.45));
-      if (i >= 15) organ.push(...chord(c.pad, t0, BEAT * 1.6, 0.5));
+      if (i === 10) organ.push(...chord(c.pad, t0, BEAT * 1.6, 0.5));
     } else if (s === 'three') {
       strings.push(...chord(c.pad, t0, BAR * 0.96, 0.5));
       pad.push(...chord(c.pad, t0, BAR * 0.96, 0.62));
@@ -148,7 +149,7 @@ export function buildTheme(duration = DURATION) {
       choir.push(...chord(c.pad, t0, BAR * 0.98, 0.5));
       sub.push(note(c.bass, t0, BAR * 0.95, 0.5));
       for (let k = 0; k < 8; k++) harp.push(note(c.tones[ARP8[k]], t0 + k * (BEAT / 2), BEAT * 0.5, k % 2 === 0 ? 0.66 : 0.48));
-      if (i === 35) for (let k = 0; k < 8; k++) tom.push([t0 + k * (BEAT / 4), 0.12, 48 - k * 2, 0.4 + k * 0.03]);
+      if (i === 32) for (let k = 0; k < 8; k++) tom.push([t0 + k * (BEAT / 4), 0.12, 48 - k * 2, 0.4 + k * 0.03]);
     } else if (s === 'break') {
       // 断：无鼓、无贝斯 —— 合唱 / 弓弦 / 竖琴 / 钟
       pad.push(...chord(c.pad, t0, BAR * 0.96, 0.55));
@@ -184,21 +185,20 @@ export function buildTheme(duration = DURATION) {
     }
   }
 
-  // 跨幕撞点（按画面秒对齐 v5：22.5 / 45 / 80 / 105 / 111）
-  impact.push([22.5, 0.45, 36, 0.62]);
-  crash.push([22.5, 0.5, 60, 0.42]);
-  impact.push([45.0, 0.5, 36, 0.8]);
-  crash.push([45.0, 0.5, 60, 0.5]);
-  crash.push([60.0, 0.5, 60, 0.5]);
-  crash.push([70.0, 0.5, 60, 0.55]);
-  impact.push([80.0, 0.5, 33, 0.62]);
-  crash.push([80.0, 0.5, 60, 0.48]);
-  impact.push([90.0, 0.5, 33, 0.5]);
-  crash.push([105.0, 0.5, 60, 0.55]);
-  impact.push([111.0, 0.6, 33, 0.85]);
-  crash.push([111.0, 0.5, 60, 0.5]);
-  crash.push([115.5, 0.4, 60, 0.45]);
-  [23.1, 30.2, 38.6, 45.4, 51.6, 67.1, 73.1, 80.4, 89.0, 95.5, 100.6, 105.3].forEach((tt) => rim.push([tt, 0.02, 60, 0.42]));
+  // 跨幕撞点（按画面秒对齐 v6：27.5 / 42.5 / 82.5 / 100 / 110 / 115）
+  impact.push([27.5, 0.45, 36, 0.55]);
+  crash.push([27.5, 0.5, 60, 0.36]);
+  impact.push([42.5, 0.5, 36, 0.8]);
+  crash.push([42.5, 0.5, 60, 0.5]);
+  impact.push([64.9, 0.45, 33, 0.62]);
+  crash.push([64.9, 0.5, 60, 0.55]);
+  impact.push([82.5, 0.5, 33, 0.62]);
+  crash.push([82.5, 0.5, 60, 0.48]);
+  impact.push([100.0, 0.5, 33, 0.55]);
+  impact.push([110.0, 0.6, 33, 0.85]);
+  crash.push([110.0, 0.7, 60, 0.55]);
+  crash.push([115.0, 0.4, 60, 0.45]);
+  [7.6, 12.9, 14.9, 16.9, 27.9, 28.9, 29.9, 45.1, 53.2, 62.3, 64.9, 72.2, 81.1, 88.3, 92.9, 94.9, 100.3, 104.0].forEach((tt) => rim.push([tt, 0.02, 60, 0.42]));
 
   return {
     title: 'kotonoha-acs', bpm: BPM, beatsPerBar: BEATS, duration, sampleRate: 44100, peak: 0.42,

@@ -28,6 +28,7 @@
       "title": "ACS 宣传片",
       "config": "promos/acs/config.json",
       "segments": "promos/acs/segments.json",
+      "captions": "promos/acs/captions.json",
       "score": "src/audio/theme-acs.js",
       "out": "out/acs.mp4",
       "log": "out/acs-export.log"

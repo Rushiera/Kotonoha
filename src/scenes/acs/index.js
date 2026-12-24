@@ -1,26 +1,27 @@
-// src/scenes/acs/index.js — 「ACS」宣传片 v5（120 s · 5 幕 · 19 镜 · 30 fps）
-// 一条连续的面板操作 —— 同一块 /panel 界面贯穿全片（顶栏 + 九区导航常驻，内容在同一块屏上演进）：
-//   打开面板 → 概览 → 自检 → 选目标 → 目标抽屉 → 判形总表 → 命令台 → begin → span → evidence → 两闸 → end
-//   → 回读 → 三产物 → verdict → 归因 → 边界 → 收
-// 素材不复用：不铺 pack 底 —— 画面里的每个元素都是 UI 上的信息（读数 / 行 / 条 / 灯 / 光标）。
-// 事实来源：ccbp:templates/skill package/ACS.md · ACS/01 · ACS/03 · ACS/04 · ccbp:Project/ACS/project.md
-//           · ext/panel 九区 · reports/runs/r-20261116-0001.trace.json（实测投影）
-import { K, makeSeg, hero, T, rect, dot, cursor, rawText, MONO } from '../shared.js';
-import { wrapLines } from '../../engine/type.js';
+// src/scenes/acs/index.js — 「ACS」宣传片 v6（120 s · 5 幕 · 16 镜 · 30 fps）
+// 一个真实反例（r-20261122-0004：200 / done / outcome ok —— verdict UNVERIFIED）
+// → 它是什么（桌面程序的 CDP）→ 接什么 / 多难 → 一次 Run（r-20261122-0005）
+// → 同一条命令再跑一次（verified → EFFECTIVE）→ 回读对账 → 边界 → 回执不是证据，回读才是。
+// 旁白 / 字幕：promos/acs/captions.json（16 句 · 逐字稿）；屏幕只放证据（文字量 ≤ v5 一半）。
+// 事实来源：reports/runs/r-20261122-000{4,5}.trace.json（实读）· targets/livo.json
+//   · ccbp:templates/skill package/ACS.md · ACS/01 · ACS/03 · ACS/04 · ccbp:Project/ACS/project.md
+import { K, makeSeg, hero, T, rect, dot, rawText, MONO } from '../shared.js';
+import { wrapLines, fontOf } from '../../engine/type.js';
+import { activeCaption } from '../../engine/captions.js';
 
 export const SEGMENTS = [
-  { id: 'a1', n: 1, name: '打开面板', start: 0, end: 22.5 },
-  { id: 'a2', n: 2, name: '选目标', start: 22.5, end: 45 },
-  { id: 'a3', n: 3, name: '命令台', start: 45, end: 80 },
-  { id: 'a4', n: 4, name: '回读', start: 80, end: 105 },
-  { id: 'a5', n: 5, name: '收', start: 105, end: 120 },
+  { id: 'a1', n: 1, name: '假成功', start: 0, end: 27.5 },
+  { id: 'a2', n: 2, name: '接什么', start: 27.5, end: 42.5 },
+  { id: 'a3', n: 3, name: '一次 Run', start: 42.5, end: 82.5 },
+  { id: 'a4', n: 4, name: '回读', start: 82.5, end: 100 },
+  { id: 'a5', n: 5, name: '收', start: 100, end: 120 },
 ];
 
 const NAME = 'ACS';
 const { clamp, easeOutCubic, alpha } = K;
 const ease = (lt, a, b) => easeOutCubic(clamp((lt - a) / Math.max(0.001, b - a)));
 
-// ── 面板几何（全片一块屏）──────────────────────────────────────────
+// ── 面板几何（幕 1 第 4 镜亮起后不换）────────────────────────────────
 const PX = 56, PY = 118, PW = 1808, PH = 850;
 const TOPH = 56;
 const NAVW = 244;
@@ -31,18 +32,6 @@ const CX0 = 336, CX1 = 1828;
 const CW = CX1 - CX0;      // 1492
 
 const NAVS = ['概览', '形态与模式', '目标', '命令台', '台账', '摩擦', '能力', '工具包', '日志'];
-const ZONES = [
-  ['概览', '/panel/api/summary + /session'],
-  ['形态与模式', '档案 mode / form'],
-  ['目标', '档案 + /panel/api/presence'],
-  ['命令台', '/ops + /op + /exec'],
-  ['台账', '磁盘 + /baseline'],
-  ['摩擦', '/feedback'],
-  ['能力', '/capability'],
-  ['工具包', '目录实读'],
-  ['日志', '/log'],
-];
-const FLOW = ['1 打开面板', '2 选目标', '3 命令台', '4 回读', '5 收'];
 
 // ── 小件 ──────────────────────────────────────────────────────────
 /** mono 行（rawText，不产生 pick record） */
@@ -61,7 +50,7 @@ function Tblock(ctx, env, str, x, y, maxW, { size = 26, weight = 500, color, lh 
   return yy;
 }
 
-/** 面板壳：顶栏 + 九区导航 + 页脚（全片常驻 —— 同一块屏） */
+/** 面板壳：顶栏 + 九区导航 + 页脚 */
 function shell(ctx, env, active = 0, a = 1) {
   const p = env.cfg.palette;
   rect(ctx, PX, PY, PW, PH, { fill: 'rgba(255,255,255,0.02)', stroke: alpha(p.ink, 0.2 * a), lw: 2 });
@@ -90,49 +79,6 @@ function zoneHead(ctx, env, title, hint) {
   rect(ctx, CX0, 264, CW, 2, { fill: alpha(p.ink, 0.14) });
 }
 
-/** 底部流程条：同一趟操作的 5 步 —— 当前步高亮（内容连贯的锚） */
-function flowStrip(ctx, env, step) {
-  const p = env.cfg.palette;
-  for (let i = 0; i < FLOW.length; i++) {
-    const on = i === step;
-    T(ctx, env, FLOW[i], CX1 - (FLOW.length - 1 - i) * 176, 940, {
-      size: 26, weight: on ? 700 : 500,
-      color: on ? p.accent : alpha(p.ink, 0.26), align: 'right',
-    });
-  }
-}
-
-/** 光标 + 点击涟漪（从 from 滑到 x,y，tClick 时刻点击） */
-function clickFx(ctx, env, x, y, lt, tClick, { from = [x + 120, y - 50], s = 0.85 } = {}) {
-  const p = env.cfg.palette;
-  const u = ease(lt, tClick - 0.5, tClick);
-  if (lt >= tClick - 0.5 && lt <= tClick + 0.8) {
-    const fade = lt > tClick + 0.35 ? clamp(1 - (lt - tClick - 0.35) / 0.45) : 1;
-    const cx = from[0] + (x - from[0]) * u;
-    const cy = from[1] + (y - from[1]) * u;
-    ctx.save();
-    ctx.globalAlpha *= fade;
-    cursor(ctx, cx, cy, s, p.ink);
-    ctx.restore();
-  }
-  const rp = clamp((lt - tClick) / 0.55);
-  if (rp > 0 && rp < 1) {
-    ctx.save();
-    ctx.strokeStyle = alpha(p.accent, (1 - rp) * 0.95);
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(x, y, 8 + 46 * rp, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-}
-
-/** 点左侧导航（九区之一） */
-function clickNav(ctx, env, idx, lt, tClick = 0.35) {
-  const y = MY + 16 + idx * 62 + 26;
-  clickFx(ctx, env, PX + 96, y, lt, tClick, { from: [PX + 240, y + 44], s: 0.8 });
-}
-
 /** 白场（撞点）—— 全片只用一次（a5-final） */
 function whiteField(ctx, env) {
   rect(ctx, 0, 0, env.W, env.H, { fill: env.cfg.palette.ink });
@@ -156,351 +102,288 @@ function sweepDark(ctx, t, W, H, a = 0.12) {
   ctx.__pick = prev;
 }
 
-// ── 数据（实测 · 来自 ACS 仓）─────────────────────────────────────
-const TROWS = ['livo', 'comfyui', 'qqbotb', 'fileclean', 'rs-jxl', 'kkfetch', 'comfydock', 'hime', 'clashverge', 'koikatu', 'cgss', 'blender'];
-const TMODE = ['contract', 'contract', 'contract', 'contract', 'contract', 'contract', 'contract', 'break', 'break', 'break', 'break', 'break'];
-const RUNS = [
-  ['r-20261122-0006', 'blender', 'ok', '251 ms'],
-  ['r-20261122-0005', 'cgss', 'ok', '563 ms'],
-  ['r-20261122-0004', 'cgss', 'ok', '402 ms'],
-  ['r-20261122-0003', 'koikatu', 'ok', '160 ms'],
-  ['r-20261122-0002', 'koikatu', 'fail', '42 ms'],
-  ['r-20261122-0001', 'koikatu', 'fail', '43 ms'],
+// ── 数据（实读 · trace / targets）──────────────────────────────────
+const R4 = {
+  id: 'r-20261122-0004', target: 'cgss', cmd: 'cmd.run「animation」',
+  outcome: 'ok', spans: 5, events: 5, ms: 402, hash: '28c9c2159dd8c080',
+  verdict: 'UNVERIFIED', verified: null,
+};
+const R5 = {
+  id: 'r-20261122-0005', target: 'cgss', cmd: 'cmd.run「animation」',
+  outcome: 'ok', spans: 5, events: 5, ms: 563, hash: '28c9c2159dd8c080',
+  verdict: 'EFFECTIVE', verified: 'core:adjudicate@cmd → ok',
+  goal: 'cgss CLI 中转 Break：discover → observe → cmd.run「animation」',
+};
+const RUN_MS = 563;
+// 0005 的 span 树（ms 相对 run 起 · started_at 差值来自 trace）
+const SPANS5 = [
+  { id: 's1', layer: 'context', start: 5, dur: 16, ev: 17, indent: 0 },
+  { id: 's2', layer: 'tool', start: 24, dur: 5, ev: 26, indent: 1 },
+  { id: 's3', layer: 'exec', start: 31, dur: 529, ev: 558, indent: 2 },
+  { id: 's4', layer: 'exec', start: 35, dur: 0, ev: 35, indent: 0 },
+  { id: 's5', layer: 'exec', start: 556, dur: 0, ev: 556, indent: 0 },
 ];
-const OPS = [
-  'session.create', 'session.list', 'session.release',
-  'run.begin', 'run.span', 'run.event', 'run.end',
-  'trace.get', 'capability.get', 'feedback.list',
-  'feedback.stats', 'feedback.proposals', 'baseline.snapshot',
-  'baseline.diff', 'baseline.list', 'health.get',
-  'version.get', 'log.get', 'exec.run',
-  'cmd.run', 'action.status',
-];
-const WRITE_OPS = new Set(['run.begin', 'run.span', 'run.event', 'run.end', 'baseline.snapshot', 'exec.run', 'cmd.run']);
-const SPANS = [
-  { id: 's1', layer: 'context', start: 9890, dur: 22489, ev: 26668, detail: 'probe · GET /capability：tiers 五档（L4=partial）+ limitations 按目标全集' },
-  { id: 's2', layer: 'tool', start: 32583, dur: 7296, ev: 35982, detail: 'probe · GET /ops：count=21，run.begin 声明 I7 三层与 evidence 形状' },
-  { id: 's3', layer: 'exec', start: 40087, dur: 7409, ev: 44390, detail: 'probe · 本 Run 未改目标：exec 层显式记录（无写类事件，故不涉 I5）' },
-];
-const RUN_TOTAL = 50880;
+// 目标档案示例（实读 27 份 = 22 Contract + 5 Break）
+const TROWS = ['livo', 'comfyui', 'qqbotb', 'fileclean', 'hime', 'clashverge'];
+const TMODE = ['contract', 'contract', 'contract', 'contract', 'break', 'break'];
 
-/** 目标档案表（a2-targets 与 a2-drawer 共用） */
-function targetTable(ctx, env, a = 1, hot = -1, hotA = 0) {
-  const p = env.cfg.palette;
-  TROWS.forEach((nm, i) => {
-    if (a <= 0) return;
-    const y = 322 + i * 46;
-    const isHot = i === hot && hotA > 0;
-    if (isHot) rect(ctx, CX0 - 8, y - 32, CW + 16, 44, { fill: alpha(p.accent, 0.12 * hotA), stroke: alpha(p.accent, 0.7 * hotA), lw: 2 });
-    code(ctx, env, nm, CX0 + 16, y, { size: 28, color: alpha(p.ink, (isHot ? 0.98 : 0.72) * a) });
-    const bx = CX0 + 380;
-    rect(ctx, bx, y - 27, 150, 34, { stroke: alpha(TMODE[i] === 'break' ? p.ink : p.accent, 0.5 * a), lw: 2 });
-    T(ctx, env, TMODE[i], bx + 75, y - 2, { size: 26, weight: 600, color: alpha(TMODE[i] === 'break' ? p.ink : p.accent, 0.9 * a) });
-  });
-}
-
-/** Run 时间轴（a3-spans 与 a4-trace 共用）—— 三条 Span 按真实 ms 摆位 + event 点 */
-function gantt(ctx, env, lt) {
-  const p = env.cfg.palette;
-  const X = (ms) => CX0 + (CX1 - CX0) * (ms / RUN_TOTAL);
-  for (let s = 0; s <= 50; s += 10) {
-    const x = X(s * 1000);
-    rect(ctx, x, 312, 1, 470, { fill: alpha(p.ink, 0.08) });
-    code(ctx, env, `${s}s`, x + 6, 302, { size: 20, color: alpha(p.ink, 0.32) });
-  }
-  SPANS.forEach((sp, i) => {
-    const y = 366 + i * 168;
-    const a = ease(lt, 0.3 + i * 0.5, 0.8 + i * 0.5);
-    if (a <= 0) return;
-    code(ctx, env, `${sp.id} · ${sp.layer}`, CX0, y, { size: 30, weight: 700, color: alpha(p.accent, a) });
-    code(ctx, env, `${(sp.dur / 1000).toFixed(1)} s`, CX1, y, { size: 26, color: alpha(p.ink, 0.6 * a), align: 'right' });
-    const bx = X(sp.start), bw = X(sp.start + sp.dur) - bx;
-    rect(ctx, bx, y + 16, Math.max(4, bw * a), 26, { fill: alpha(p.accent, 0.32 * a), stroke: alpha(p.accent, 0.85 * a), lw: 2 });
-    dot(ctx, X(sp.ev), y + 29, 8, alpha(p.ink, 0.9 * a));
-    code(ctx, env, sp.detail, CX0, y + 78, { size: 25, color: alpha(p.ink, 0.25 + 0.6 * a) });
-  });
-}
-
-/** 幕内装配：makeSeg 的 prefix 拼成完整 shot id（a1-open） */
+/** 幕内装配：makeSeg 的 prefix 拼成完整 shot id */
 function mk(env, t0, prefix, items) {
   return makeSeg(env, t0, prefix, NAME, items);
 }
 
-// ── 幕 1 · 打开面板（0–22.5）──────────────────────────────────────
+// ── 幕 1 · 假成功（0–27.5）──────────────────────────────────────────
 function buildA1(env, t0 = 0) {
   const { W, H } = env, p = env.cfg.palette;
   return mk(env, t0, 'a1', [
-    { id: 'open', dt: 5.5, chrome: false, draw(ctx, lt, gt) {
-      // 冷开：敲 GET /panel → 200 → 九区落位（同一块屏，从这一刻起不换）
-      const cmd = '$ curl -s http://127.0.0.1:18590/panel';
-      const n = Math.floor(cmd.length * clamp(lt / 1.0));
-      const fade0 = clamp(1 - (lt - 1.9) / 0.5);
-      if (lt < 2.4) code(ctx, env, cmd.slice(0, n), 140, 430, { size: 42, color: alpha(p.ink, 0.82 * fade0) });
-      if (lt > 1.1 && lt < 2.5) {
-        const r = '200 text/html · 九区 · 只读为主';
-        const m = Math.floor(r.length * clamp((lt - 1.1) / 0.6));
-        const fade1 = clamp(1 - (lt - 2.0) / 0.5);
-        code(ctx, env, r.slice(0, m), 140, 520, { size: 52, weight: 700, color: alpha(p.accent, fade1) });
-      }
-      const rev = ease(lt, 2.2, 3.0);
-      if (rev > 0) {
-        shell(ctx, env, 0, rev);
-        for (let i = 0; i < ZONES.length; i++) {
-          const a = ease(lt, 2.7 + i * 0.1, 3.2 + i * 0.1);
-          if (a <= 0) continue;
-          const c = i % 3, r = Math.floor(i / 3);
-          const x = CX0 + c * 504, y = 286 + r * 222;
-          rect(ctx, x, y, 484, 202, { fill: alpha(p.ink, 0.035 * a), stroke: alpha(p.ink, 0.2 * a), lw: 2 });
-          T(ctx, env, ZONES[i][0], x + 26, y + 72, { size: 36, weight: 700, color: alpha(p.ink, 0.16 + 0.8 * a), align: 'left' });
-          code(ctx, env, ZONES[i][1], x + 26, y + 122, { size: 22, color: alpha(p.ink, 0.42 * a) });
-        }
-      }
+    { id: 'claim', dt: 5, chrome: false, draw(ctx, lt) {
+      const a0 = ease(lt, 0.2, 0.6);
+      code(ctx, env, 'agent：帮我把那个按钮点一下', W / 2, 300, { size: 34, color: alpha(p.ink, 0.42 * a0), align: 'center' });
+      const a1 = ease(lt, 0.4, 0.95);
+      if (a1 > 0) T(ctx, env, '点了。', W / 2, 470, { size: 120, weight: 700, color: alpha(p.ink, 0.95 * a1) });
+      const a2 = ease(lt, 2.6, 3.1);
+      if (a2 > 0) T(ctx, env, '你怎么证明？', W / 2, 650, { size: 64, weight: 600, color: alpha(p.accent, a2) });
     } },
-    { id: 'overview', dt: 7, draw(ctx, lt, gt) {
-      shell(ctx, env, 0);
-      clickNav(ctx, env, 0, lt, 0.35);
-      zoneHead(ctx, env, '概览', 'GET /panel/api/summary · 服务态 · 台账三数 · 最近 Run · 会话');
-
-      const cards = [
-        ['服务', 'v0.77.0', 'node 24 · 127.0.0.1:18590', 36],
-        ['目标', '27', '22 contract · 5 break', 36],
-        ['台账', '164 / 164 / 153', 'runs / feedback / gaps', 30],
-        ['最近 Run', 'r-20261122-0006', 'blender · outcome ok', 27],
-      ];
-      cards.forEach(([k, v, n, vs], i) => {
-        const a = ease(lt, 0.25 + i * 0.16, 0.7 + i * 0.16);
-        if (a <= 0) return;
-        const x = CX0 + i * 377;
-        rect(ctx, x, 286, 361, 148, { fill: alpha(p.ink, 0.035 * a), stroke: alpha(p.ink, 0.22 * a), lw: 2 });
-        T(ctx, env, k, x + 20, 326, { size: 26, weight: 500, color: alpha(p.ink, 0.5 * a), align: 'left' });
-        code(ctx, env, v, x + 20, 380, { size: vs, weight: 700, color: alpha(p.ink, 0.95 * a) });
-        code(ctx, env, n, x + 20, 418, { size: 21, color: alpha(p.ink, 0.45 * a) });
-      });
-
-      T(ctx, env, '最近 Run', CX0, 500, { size: 30, weight: 700, align: 'left' });
-      code(ctx, env, '最新 10 条 · 点击看详情', CX0 + 150, 498, { size: 22, color: alpha(p.ink, 0.42) });
-      const hx = [CX0 + 20, CX0 + 470, CX0 + 660, CX0 + 830];
-      code(ctx, env, 'run_id', hx[0], 540, { size: 22, color: alpha(p.ink, 0.4) });
-      code(ctx, env, '目标', hx[1], 540, { size: 22, color: alpha(p.ink, 0.4) });
-      code(ctx, env, 'outcome', hx[2], 540, { size: 22, color: alpha(p.ink, 0.4) });
-      code(ctx, env, '耗时', hx[3], 540, { size: 22, color: alpha(p.ink, 0.4) });
-      RUNS.forEach((r, i) => {
-        const a = ease(lt, 1.3 + i * 0.18, 1.75 + i * 0.18);
-        if (a <= 0) return;
-        const y = 580 + i * 46;
-        code(ctx, env, r[0], hx[0], y, { size: 26, color: alpha(p.ink, 0.85 * a) });
-        code(ctx, env, r[1], hx[1], y, { size: 26, color: alpha(p.ink, 0.7 * a) });
-        T(ctx, env, r[2], hx[2], y, { size: 26, weight: 700, color: r[2] === 'ok' ? alpha(p.accent, a) : alpha(p.ink, 0.4 * a), align: 'left' });
-        code(ctx, env, r[3], hx[3], y, { size: 26, color: alpha(p.ink, 0.55 * a) });
-      });
-      code(ctx, env, '同目标写模式独占 · 第二个写会话 → 409 TARGET_BUSY', CX0, 890, { size: 22, color: alpha(p.ink, 0.45) });
-      flowStrip(ctx, env, 0);
+    { id: 'run', dt: 7.5, chrome: false, draw(ctx, lt) {
+      code(ctx, env, `${R4.id} · ${R4.target} · ${R4.cmd}`, 140, 300, { size: 32, color: alpha(p.ink, 0.62 * ease(lt, 0.2, 0.6)) });
+      const ra = ease(lt, 0.7, 1.1);
+      code(ctx, env, '200', 140, 410, { size: 46, weight: 700, color: alpha(p.accent, 0.95 * ra) });
+      code(ctx, env, 'state=done', 300, 410, { size: 46, color: alpha(p.ink, 0.85 * ra) });
+      code(ctx, env, 'outcome=ok', 660, 410, { size: 46, color: alpha(p.ink, 0.85 * ra) });
+      code(ctx, env, '5 Span · 5 Event · ok', 1080, 410, { size: 46, color: alpha(p.ink, 0.6 * ra) });
+      const dv = ease(lt, 1.9, 2.4);
+      rect(ctx, 140, 470, 1640 * dv, 2, { fill: alpha(p.ink, 0.2) });
+      const la = ease(lt, 2.0, 2.5);
+      code(ctx, env, 'verdict', 140, 570, { size: 30, color: alpha(p.ink, 0.45 * la) });
+      const va = ease(lt, 2.6, 3.2);
+      if (va > 0) code(ctx, env, R4.verdict, 140, 680, { size: 96, weight: 700, color: alpha(p.accent, va) });
+      const ul = ease(lt, 3.0, 3.8);
+      if (ul > 0) rect(ctx, 140, 700, 620 * ul, 6, { fill: alpha(p.accent, 0.8) });
+      const vl = ease(lt, 4.0, 4.4);
+      code(ctx, env, 'verified', 140, 786, { size: 30, color: alpha(p.ink, 0.45 * vl) });
+      if (vl > 0) code(ctx, env, 'null', 140, 852, { size: 52, weight: 700, color: alpha(p.ink, 0.7 * vl) });
+      code(ctx, env, 'reports/runs/r-20261122-0004.trace.json', 140, 930, { size: 26, color: alpha(p.ink, 0.4 * ease(lt, 5.2, 5.6)) });
     } },
-    { id: 'selfcheck', dt: 10, draw(ctx, lt, gt) {
-      shell(ctx, env, 0);
-      zoneHead(ctx, env, '档 0 · 上工自检', '≤4 次免握手 GET · 每轮第一件事');
+    { id: 'three', dt: 7.5, chrome: false, draw(ctx, lt) {
+      const ta = ease(lt, 0.2, 0.6);
+      T(ctx, env, '三种「假成功」', 140, 250, { size: 38, weight: 700, color: alpha(p.ink, 0.6 * ta), align: 'left' });
       const rows = [
-        ['curl 127.0.0.1:18590/health', 'ok:true · targets.count 27'],
-        ['curl 127.0.0.1:18590/capability', 'tiers[] · limitations[]'],
-        ['curl 127.0.0.1:18590/ops', 'count=21 · coverage.missing=[]'],
+        ['命令回了 ok', '消息进了队列 · 目标没动'],
+        ['进程还在、端口通', '壳在 · 本体不在'],
+        ['目录里有报告', '落盘失败 · 只记一条 issue'],
       ];
-      rows.forEach(([cmd, res], i) => {
-        const a = ease(lt, 0.5 + i * 1.0, 1.0 + i * 1.0);
+      rows.forEach(([k, v], i) => {
+        const a = ease(lt, 0.4 + i * 2.0, 0.9 + i * 2.0);
         if (a <= 0) return;
-        const y = 330 + i * 130;
-        rect(ctx, CX0, y - 56, CW, 104, { fill: alpha(p.ink, 0.03 * a), stroke: alpha(i === 2 ? p.accent : p.ink, (i === 2 ? 0.45 : 0.2) * a), lw: 2 });
-        dot(ctx, CX0 + 34, y + 2, 9, alpha(p.accent, a));
-        code(ctx, env, cmd, CX0 + 70, y + 10, { size: 32, color: alpha(p.ink, 0.3 + 0.62 * a) });
-        code(ctx, env, '→', CX0 + 700, y + 10, { size: 32, color: alpha(p.ink, 0.3 * a) });
-        code(ctx, env, res, CX0 + 760, y + 10, { size: 30, weight: 600, color: alpha(p.accent, a) });
+        const y = 380 + i * 170;
+        code(ctx, env, `0${i + 1}`, 140, y, { size: 30, color: alpha(p.accent, 0.8 * a) });
+        T(ctx, env, k, 220, y, { size: 50, weight: 600, color: alpha(p.ink, 0.95 * a), align: 'left' });
+        T(ctx, env, v, 780, y, { size: 32, weight: 500, color: alpha(p.ink, 0.5 * a), align: 'left' });
+        rect(ctx, 140, y + 34, 1640 * a, 1.5, { fill: alpha(p.ink, 0.12) });
       });
-      if (lt > 4.2) hero(ctx, env, '三条都过 = 活着，且面齐', lt - 4.2, 5.8, { y: 830, size: 72 });
-      code(ctx, env, '时点值只认本轮实读 · targets.count 是档案份数，不是在线数', CX0, 902, { size: 22, color: alpha(p.ink, 0.42) });
-      flowStrip(ctx, env, 0);
+    } },
+    { id: 'what', dt: 7.5, draw(ctx, lt) {
+      shell(ctx, env, 0, ease(lt, 0.15, 0.85));
+      const cx = (CX0 + CX1) / 2;
+      const a1 = ease(lt, 0.9, 1.5);
+      if (a1 > 0) T(ctx, env, '桌面程序的 CDP', cx, 400, { size: 96, weight: 700, color: alpha(p.ink, 0.96 * a1) });
+      const a2 = ease(lt, 2.2, 2.8);
+      if (a2 > 0) code(ctx, env, '不绑宿主 · 不改源码 · 每一步都要自证', cx, 466, { size: 34, color: alpha(p.ink, 0.55 * a2), align: 'center' });
+      const a3 = ease(lt, 3.6, 4.2);
+      if (a3 > 0) T(ctx, env, '模型已经会调工具了', cx, 600, { size: 40, weight: 500, color: alpha(p.ink, 0.62 * a3) });
+      const a4 = ease(lt, 4.8, 5.4);
+      if (a4 > 0) T(ctx, env, '缺的是最后一层：它真做了吗？', cx, 684, { size: 52, weight: 600, color: alpha(p.accent, a4) });
     } },
   ]);
 }
 
-// ── 幕 2 · 选目标（22.5–45）──────────────────────────────────────
-function buildA2(env, t0 = 22.5) {
+// ── 幕 2 · 接什么（27.5–42.5）──────────────────────────────────────
+function buildA2(env, t0 = 27.5) {
   const { W, H } = env, p = env.cfg.palette;
   return mk(env, t0, 'a2', [
-    { id: 'targets', dt: 7.5, draw(ctx, lt, gt) {
+    { id: 'funnel', dt: 7.5, draw(ctx, lt) {
       shell(ctx, env, 2);
-      clickNav(ctx, env, 2, lt, 0.35);
-      zoneHead(ctx, env, '目标档案 · 27 份', '22 contract · 5 break · 档案目录实读');
-      const ta = ease(lt, 0.4, 0.9);
-      const hotA = ease(lt, 4.2, 4.6);
-      targetTable(ctx, env, ta, 0, hotA);
-      clickFx(ctx, env, CX0 + 200, 322 - 8, lt, 4.2, { from: [CX0 + 420, 520], s: 0.9 });
-      code(ctx, env, '… 另 15 份 · 共 27 · 22 contract · 5 break', CX0, 890, { size: 22, color: alpha(p.ink, 0.45) });
-      code(ctx, env, '在线面随时点变 · 按 entry / launch 逐条实测', CX0 + 560, 890, { size: 22, color: alpha(p.ink, 0.45) });
-      flowStrip(ctx, env, 1);
+      zoneHead(ctx, env, '目标 · 27 份档案', 'targets/*.json 档案目录实读');
+      const fn = [['425', '条发现 · 冻结快照'], ['35', '条命中 · accepted'], ['27', '份档案 · 22 Contract + 5 Break']];
+      const bx = [CX0 + 20, CX0 + 420, CX0 + 780];
+      fn.forEach(([n, lab], i) => {
+        const a = ease(lt, 0.4 + i * 1.0, 0.9 + i * 1.0);
+        if (a <= 0) return;
+        T(ctx, env, n, bx[i], 400, { size: 108, weight: 700, color: alpha(i === 2 ? p.accent : p.ink, 0.95 * a), align: 'left' });
+        code(ctx, env, lab, bx[i] + 4, 446, { size: 26, color: alpha(p.ink, 0.5 * a) });
+        if (i < 2) code(ctx, env, '→', bx[i] + 300, 400, { size: 60, color: alpha(p.ink, 0.3 * a) });
+      });
+      const a = ease(lt, 3.2, 3.7);
+      if (a > 0) T(ctx, env, '每份档案写清两件事：它能问什么 · 它缺什么', CX0, 550, { size: 36, weight: 600, color: alpha(p.ink, 0.85 * a), align: 'left' });
+      TROWS.forEach((nm, i) => {
+        const ra = ease(lt, 3.9 + i * 0.12, 4.35 + i * 0.12);
+        if (ra <= 0) return;
+        const y = 620 + i * 42;
+        code(ctx, env, nm, CX0 + 16, y, { size: 28, color: alpha(p.ink, 0.75 * ra) });
+        const px = CX0 + 380;
+        rect(ctx, px, y - 26, 150, 32, { stroke: alpha(TMODE[i] === 'break' ? p.ink : p.accent, 0.5 * ra), lw: 2 });
+        T(ctx, env, TMODE[i], px + 75, y - 3, { size: 26, weight: 600, color: alpha(TMODE[i] === 'break' ? p.ink : p.accent, 0.9 * ra) });
+      });
+      code(ctx, env, `…… 另 ${27 - TROWS.length} 份 · 共 27`, CX0, 890, { size: 24, color: alpha(p.ink, 0.42 * ease(lt, 5.0, 5.4)) });
     } },
-    { id: 'drawer', dt: 8.5, draw(ctx, lt, gt) {
+    { id: 'livo', dt: 7.5, draw(ctx, lt) {
       shell(ctx, env, 2);
-      targetTable(ctx, env, 0.26, 0, 1);
-      // 抽屉：从右滑入（同一块屏上的一个面板）
-      const u = ease(lt, 0.15, 0.9);
+      TROWS.forEach((nm, i) => {
+        const y = 620 + i * 42;
+        code(ctx, env, nm, CX0 + 16, y, { size: 28, color: alpha(p.ink, 0.2) });
+        rect(ctx, CX0 + 380, y - 26, 150, 32, { stroke: alpha(p.ink, 0.14), lw: 2 });
+      });
+      const u = ease(lt, 0.15, 0.95);
       const dx = 1150 + (1 - u) * 760;
       rect(ctx, dx, MY, 714, MB - MY, { fill: 'rgba(11,16,21,0.98)', stroke: alpha(p.accent, 0.55), lw: 2 });
-      if (u < 1) return;   // 抽屉完全就位才写内容（否则文字 box 会落在画布外）
+      if (u < 1) return;
       const x0 = dx + 28;
-
-      T(ctx, env, '目标 · livo', x0, 228, { size: 36, weight: 700, align: 'left', color: p.accent });
-      rect(ctx, x0, 244, 658, 2, { fill: alpha(p.ink, 0.2) });
-
-      const kv = [
-        ['target_id', 'livo'],
-        ['form / mode', 'a · contract'],
-        ['接入状态', '在线'],
-      ];
+      T(ctx, env, '目标 · livo', x0, 232, { size: 36, weight: 700, align: 'left', color: p.accent });
+      rect(ctx, x0, 248, 658, 2, { fill: alpha(p.ink, 0.2) });
+      const kv = [['target_id', 'livo'], ['form · mode', 'a · contract'], ['接入状态', '在线']];
       kv.forEach(([k, v], i) => {
-        code(ctx, env, k, x0, 292 + i * 44, { size: 22, color: alpha(p.ink, 0.42) });
-        T(ctx, env, v, x0 + 220, 292 + i * 44, { size: 28, weight: 600, align: 'left', color: p.ink });
+        code(ctx, env, k, x0, 296 + i * 44, { size: 22, color: alpha(p.ink, 0.42) });
+        T(ctx, env, v, x0 + 220, 296 + i * 44, { size: 28, weight: 600, align: 'left', color: p.ink });
       });
-
-      code(ctx, env, 'launch', x0, 428, { size: 22, color: alpha(p.ink, 0.42) });
-      let yy = Tblock(ctx, env,
-        '文件面目标，无常驻进程：工程根 + CLI（out\\channel\\livo.exe）+ Cubism Core + moc3check 齐备即在场；驱动走 /exec（cwd 锁 root），ACS 不代起进程。',
-        x0, 458, 658, { size: 26, weight: 500, color: alpha(p.ink, 0.86), lh: 32 });
-
-      code(ctx, env, 'limitations · 4', x0, yy + 20, { size: 22, color: alpha(p.ink, 0.42) });
+      let y = 432;
+      code(ctx, env, 'launch', x0, y, { size: 22, color: alpha(p.ink, 0.42) });
+      y = Tblock(ctx, env, '工程根 + CLI（livo.exe）+ Cubism Core + moc3check 齐备即在场；ACS 不代起进程。', x0, y + 28, 658, { size: 26, color: alpha(p.ink, 0.86), lh: 32 });
+      y += 6;
+      code(ctx, env, 'limitations · 4', x0, y + 12, { size: 22, color: alpha(p.ink, 0.42) });
+      y += 36;
       const lims = [
         '文件面无像素 / 控件树——/shot /ui /controls 无等价物',
         '在场判据来自文件事实（工程根 / CLI / Core / 校验器）',
         'log 面读 out\\logs 最新一份尾部；since_supported=false',
         '一次运行才产生产物；跨运行内存态不保留',
       ];
-      let ly = yy + 52;
       lims.forEach((s, i) => {
-        code(ctx, env, `${i + 1}`, x0, ly, { size: 22, color: alpha(p.accent, 0.8) });
-        ly = Tblock(ctx, env, s, x0 + 30, ly, 628, { size: 26, color: alpha(p.ink, 0.8), lh: 31 }) + 10;
+        code(ctx, env, `${i + 1}`, x0, y, { size: 22, color: alpha(p.accent, 0.8) });
+        y = Tblock(ctx, env, s, x0 + 30, y, 628, { size: 26, color: alpha(p.ink, 0.8), lh: 31 }) + 10;
       });
-      code(ctx, env, 'baseline  runnable: true · 2026-11-11', x0, Math.min(ly + 10, 936), { size: 24, color: alpha(p.ink, 0.55) });
-    } },
-    { id: 'verdicts', dt: 6.5, draw(ctx, lt, gt) {
-      shell(ctx, env, 2);
-      zoneHead(ctx, env, '判形总表', '判据名单 + 扫描实况 · verdicts.json · 只读派生面');
-      const cards = [
-        ['本次扫描', '425', '冻结快照'],
-        ['已接入', '27', '命中 35'],
-        ['判不接', '25', '名单 19'],
-        ['判可接', '5', '名单 4'],
-        ['不在判形面', '360', '11 类'],
-        ['判形面', '已扫尽', '扫过 2 批'],
-      ];
-      cards.forEach(([k, v, n], i) => {
-        const a = ease(lt, 0.25 + i * 0.18, 0.75 + i * 0.18);
-        if (a <= 0) return;
-        const c = i % 3, r = Math.floor(i / 3);
-        const x = CX0 + c * 504, y = 292 + r * 216;
-        rect(ctx, x, y, 484, 196, { fill: alpha(p.ink, 0.035 * a), stroke: alpha(p.ink, 0.22 * a), lw: 2 });
-        T(ctx, env, k, x + 24, y + 44, { size: 26, color: alpha(p.ink, 0.5 * a), align: 'left' });
-        code(ctx, env, v, x + 24, y + 122, { size: 64, weight: 700, color: alpha(i === 5 ? p.accent : p.ink, 0.95 * a) });
-        code(ctx, env, n, x + 24, y + 168, { size: 22, color: alpha(p.ink, 0.45 * a) });
-      });
-      if (lt > 3.2) T(ctx, env, '判形条目必须带 evidence · 无证据一律 UNVERIFIED', W / 2, 836, { size: 40, weight: 700, color: alpha(p.accent, ease(lt, 3.2, 3.7)) });
-      flowStrip(ctx, env, 1);
+      code(ctx, env, 'baseline  runnable: true · 2026-11-11', x0, Math.min(y + 8, 940), { size: 24, color: alpha(p.ink, 0.55) });
     } },
   ]);
 }
 
-// ── 幕 3 · 命令台（45–80）────────────────────────────────────────
-function buildA3(env, t0 = 45) {
+// ── 幕 3 · 一次 Run（42.5–82.5）─────────────────────────────────────
+function buildA3(env, t0 = 42.5) {
   const { W, H } = env, p = env.cfg.palette;
   return mk(env, t0, 'a3', [
-    { id: 'ops', dt: 6, draw(ctx, lt, gt) {
+    { id: 'begin', dt: 7.5, draw(ctx, lt) {
       shell(ctx, env, 3);
-      clickNav(ctx, env, 3, lt, 0.35);
-      zoneHead(ctx, env, '命令台 · 指令目录', 'GET /ops · count=21 · coverage.missing=[]');
-      OPS.forEach((o, i) => {
-        const a = ease(lt, 0.3 + i * 0.05, 0.75 + i * 0.05);
-        if (a <= 0) return;
-        const c = i % 3, r = Math.floor(i / 3);
-        const x = CX0 + c * 504, y = 286 + r * 78;
-        const hot = o === 'run.begin' ? ease(lt, 4.4, 4.8) : 0;
-        rect(ctx, x, y, 484, 66, {
-          fill: alpha(p.ink, (0.03 + 0.08 * hot) * a),
-          stroke: alpha(hot > 0.2 ? p.accent : p.ink, (0.2 + 0.6 * hot) * a), lw: 2,
-        });
-        code(ctx, env, o, x + 20, y + 42, { size: 28, weight: hot > 0.2 ? 700 : 500, color: alpha(hot > 0.2 ? p.accent : p.ink, 0.35 + 0.55 * a) });
-        if (WRITE_OPS.has(o)) dot(ctx, x + 462, y + 20, 5, alpha(p.accent, 0.7 * a));
-      });
-      clickFx(ctx, env, CX0 + 242, 286 + 78 + 33, lt, 5.0, { from: [CX0 + 560, 286 + 78 + 120], s: 0.85 });
-      code(ctx, env, '覆盖自证 12/12 · exec.run 拒绝清单 81 条 · 点行可填命令台', CX0, 900, { size: 22, color: alpha(p.ink, 0.45) });
-      flowStrip(ctx, env, 2);
-    } },
-    { id: 'begin', dt: 7, draw(ctx, lt, gt) {
-      shell(ctx, env, 3);
-      zoneHead(ctx, env, 'POST /run · begin', 'run_id 由服务签发');
-      rect(ctx, CX0, 286, CW, 360, { fill: 'rgba(0,0,0,0.35)', stroke: alpha(p.ink, 0.22), lw: 2 });
-      code(ctx, env, 'POST /run', CX0 + 24, 334, { size: 32, weight: 700, color: p.accent });
-      code(ctx, env, 'X-ACS-Session: s-7f3a2c', CX0 + 24, 378, { size: 28, color: alpha(p.ink, 0.8) });
+      zoneHead(ctx, env, 'POST /run · begin', 'GET /ops · count=21');
+      const ba = ease(lt, 0.25, 0.7);
+      if (ba > 0) {
+        rect(ctx, CX0, 286, CW, 330, { fill: 'rgba(0,0,0,0.35)', stroke: alpha(p.ink, 0.22 * ba), lw: 2 });
+        code(ctx, env, 'POST /run', CX0 + 24, 334, { size: 32, weight: 700, color: alpha(p.accent, ba) });
+        code(ctx, env, 'X-ACS-Session: s-3a9c1e', CX0 + 24, 378, { size: 26, color: alpha(p.ink, 0.75 * ba) });
+      }
       const body = [
         '{ "action": "begin",',
-        '  "goal": "验证说明书最小 Run 链：读能力面 / 指令面 / 运维面，三层 Span",',
+        `  "goal": "${R5.goal}",`,
         '  "expects": { "layers": ["context", "tool", "exec"] } }',
       ];
       body.forEach((l, i) => {
-        const a = ease(lt, 0.5 + i * 0.25, 0.8 + i * 0.25);
-        code(ctx, env, l, CX0 + 24, 448 + i * 52, { size: 28, color: alpha(p.ink, 0.25 + 0.65 * a) });
-      });
-      const ra = ease(lt, 1.8, 2.3);
-      if (ra > 0) {
-        code(ctx, env, '→ 200', CX0 + 24, 614, { size: 34, weight: 700, color: alpha(p.accent, ra) });
-        code(ctx, env, 'run_id: r-20261116-0001', CX0 + 190, 614, { size: 34, weight: 700, color: alpha(p.accent, ra) });
-      }
-      T(ctx, env, '两个头，缺一不可', CX0, 700, { size: 36, weight: 700, align: 'left', color: alpha(p.ink, ease(lt, 2.6, 3.0)) });
-      const ha = ease(lt, 3.0, 3.5);
-      if (ha > 0) {
-        rect(ctx, CX0, 726, 720, 100, { fill: alpha(p.accent, 0.08 * ha), stroke: alpha(p.accent, 0.55 * ha), lw: 2 });
-        T(ctx, env, 'X-ACS-Session', CX0 + 20, 770, { size: 30, weight: 700, color: alpha(p.accent, ha), align: 'left' });
-        code(ctx, env, '建会话时给（POST /session）', CX0 + 20, 806, { size: 22, color: alpha(p.ink, 0.5 * ha) });
-        rect(ctx, CX0 + 750, 726, 742, 100, { fill: alpha(p.accent, 0.08 * ha), stroke: alpha(p.accent, 0.55 * ha), lw: 2 });
-        T(ctx, env, 'X-ACS-Run-Id', CX0 + 770, 770, { size: 30, weight: 700, color: alpha(p.accent, ha), align: 'left' });
-        code(ctx, env, 'span / event / end 还要它 —— 缺 → 400 BAD_ARGS', CX0 + 770, 806, { size: 22, color: alpha(p.ink, 0.5 * ha) });
-      }
-      flowStrip(ctx, env, 2);
-    } },
-    { id: 'spans', dt: 9, draw(ctx, lt, gt) {
-      shell(ctx, env, 3);
-      zoneHead(ctx, env, 'Run → Span → Event', 'span 串行 open / close · 三层齐（I7）');
-      gantt(ctx, env, lt);
-      if (lt > 3.4) T(ctx, env, '3 Span · 3 Event · 串行 open / close · 三层齐', CX0, 900, { size: 34, weight: 600, align: 'left', color: alpha(p.ink, 0.85 * ease(lt, 3.4, 3.9)) });
-      flowStrip(ctx, env, 2);
-    } },
-    { id: 'evidence', dt: 6, draw(ctx, lt, gt) {
-      shell(ctx, env, 3);
-      zoneHead(ctx, env, 'evidence · 写类事件必带（I5）', 'kind ∈ move / click / wheel / key / exec');
-      const rows = [
-        ['sent', '必填', '完整入参：at · to · payload_hash'],
-        ['verdict', '必填', 'EFFECTIVE · NO_CHANGE · UNVERIFIED'],
-        ['verified', '可选', 'at · by · observed_ref'],
-      ];
-      rows.forEach(([k, req, d], i) => {
-        const a = ease(lt, 0.25 + i * 0.3, 0.75 + i * 0.3);
+        const a = ease(lt, 0.9 + i * 0.25, 1.2 + i * 0.25);
         if (a <= 0) return;
-        const y = 320 + i * 110;
-        rect(ctx, CX0, y - 44, CW, 88, { fill: alpha(p.ink, 0.03 * a), stroke: alpha(p.ink, 0.2 * a), lw: 2 });
-        code(ctx, env, k, CX0 + 24, y + 8, { size: 32, weight: 700, color: alpha(p.accent, a) });
-        T(ctx, env, req, CX0 + 230, y + 4, { size: 26, weight: 600, color: alpha(p.ink, 0.5 * a), align: 'left' });
-        code(ctx, env, d, CX0 + 330, y + 8, { size: 28, color: alpha(p.ink, 0.25 + 0.6 * a) });
+        code(ctx, env, l, CX0 + 24, 428 + i * 46, { size: 26, color: alpha(p.ink, 0.25 + 0.65 * a) });
       });
-      const sa = ease(lt, 1.6, 2.1);
-      if (sa > 0) {
-        rect(ctx, CX0, 636, CW, 180, { fill: 'rgba(0,0,0,0.3)', stroke: alpha(p.accent, 0.35 * sa), lw: 2 });
-        code(ctx, env, '{ "kind": "click", "detail": "点「开始生成」", "layer": "exec",', CX0 + 24, 690, { size: 24, color: alpha(p.ink, 0.75 * sa) });
-        code(ctx, env, '  "evidence": { "sent": { "at": "…", "to": "comfyui/queue", "payload_hash": "sha256:…" },', CX0 + 24, 732, { size: 24, color: alpha(p.ink, 0.75 * sa) });
-        code(ctx, env, '    "verdict": "EFFECTIVE",', CX0 + 24, 774, { size: 24, color: alpha(p.ink, 0.75 * sa) });
-        code(ctx, env, '    "verified": { "by": "readback", "observed_ref": "/history 新增 1 条 prompt_id" } } }', CX0 + 24, 816, { size: 24, color: alpha(p.ink, 0.75 * sa) });
+      const ra = ease(lt, 2.6, 3.1);
+      if (ra > 0) {
+        code(ctx, env, '→ 200', CX0 + 24, 578, { size: 34, weight: 700, color: alpha(p.accent, ra) });
+        code(ctx, env, `run_id: ${R5.id}`, CX0 + 190, 578, { size: 34, weight: 700, color: alpha(p.accent, ra) });
       }
-      T(ctx, env, '缺 verified → verdict 只能是 UNVERIFIED', W / 2, 890, { size: 32, weight: 600, color: alpha(p.ink, 0.75) });
-      flowStrip(ctx, env, 2);
+      const ha = ease(lt, 3.6, 4.1);
+      if (ha > 0) {
+        rect(ctx, CX0, 650, 720, 100, { fill: alpha(p.accent, 0.08 * ha), stroke: alpha(p.accent, 0.55 * ha), lw: 2 });
+        T(ctx, env, 'X-ACS-Session', CX0 + 20, 694, { size: 30, weight: 700, color: alpha(p.accent, ha), align: 'left' });
+        code(ctx, env, '建会话时给', CX0 + 20, 730, { size: 22, color: alpha(p.ink, 0.5 * ha) });
+        rect(ctx, CX0 + 750, 650, 742, 100, { fill: alpha(p.accent, 0.08 * ha), stroke: alpha(p.accent, 0.55 * ha), lw: 2 });
+        T(ctx, env, 'X-ACS-Run-Id', CX0 + 770, 694, { size: 30, weight: 700, color: alpha(p.accent, ha), align: 'left' });
+        code(ctx, env, '之后每次 span / event / end 都要它', CX0 + 770, 730, { size: 22, color: alpha(p.ink, 0.5 * ha) });
+      }
+      code(ctx, env, '21 op · 写类 7 条：run.begin · run.span · run.event · run.end · baseline.snapshot · exec.run · cmd.run', CX0, 890, { size: 22, color: alpha(p.ink, 0.42 * ease(lt, 5.0, 5.4)) });
     } },
-    { id: 'gates', dt: 4.5, draw(ctx, lt, gt) {
+    { id: 'spans', dt: 7.5, draw(ctx, lt) {
       shell(ctx, env, 3);
-      zoneHead(ctx, env, '消耗性动作 · 两闸', '未确认 → 零副作用');
+      zoneHead(ctx, env, 'Run → Span → Event', 'span 串行 open / close · 三层齐');
+      const X = (ms) => CX0 + CW * (ms / RUN_MS);
+      for (let s = 0; s <= 500; s += 100) {
+        const x = X(s);
+        rect(ctx, x, 300, 1, 470, { fill: alpha(p.ink, 0.08) });
+        code(ctx, env, `${s}`, x + 6, 292, { size: 20, color: alpha(p.ink, 0.32) });
+      }
+      SPANS5.forEach((sp, i) => {
+        const y = 350 + i * 96;
+        const a = ease(lt, 0.5 + i * 0.55, 1.0 + i * 0.55);
+        if (a <= 0) return;
+        code(ctx, env, `${sp.id} · ${sp.layer}`, CX0 + sp.indent * 44, y, { size: 30, weight: 700, color: alpha(p.accent, a) });
+        code(ctx, env, `${sp.dur} ms`, CX1, y, { size: 26, color: alpha(p.ink, 0.6 * a), align: 'right' });
+        const bx = X(sp.start), bw = Math.max(4, X(sp.start + sp.dur) - bx);
+        rect(ctx, bx, y + 14, bw * a, 24, { fill: alpha(p.accent, 0.32 * a), stroke: alpha(p.accent, 0.85 * a), lw: 2 });
+        dot(ctx, X(sp.ev), y + 26, 7, alpha(p.ink, 0.9 * a));
+      });
+      const sa = ease(lt, 3.2, 3.7);
+      if (sa > 0) T(ctx, env, '5 Span · 5 Event · 三层齐 · 563 ms', CX0, 890, { size: 40, weight: 600, color: alpha(p.ink, 0.85 * sa), align: 'left' });
+    } },
+    { id: 'evidence', dt: 12.5, draw(ctx, lt) {
+      shell(ctx, env, 3);
+      zoneHead(ctx, env, 'evidence · 写类事件必带', 'sent · verdict · verified');
+      const fields = [
+        ['sent', '发了什么 — to · payload_hash'],
+        ['verdict', '回读的结论'],
+        ['verified', '依据 · 可选'],
+      ];
+      fields.forEach(([k, d], i) => {
+        const a = ease(lt, 0.3 + i * 0.25, 0.8 + i * 0.25);
+        if (a <= 0) return;
+        const x = CX0 + i * 500;
+        rect(ctx, x, 290, 474, 84, { fill: alpha(p.ink, 0.03 * a), stroke: alpha(p.ink, 0.2 * a), lw: 2 });
+        T(ctx, env, k, x + 18, 330, { size: 30, weight: 700, color: alpha(p.accent, a), align: 'left' });
+        code(ctx, env, d, x + 150, 328, { size: 22, color: alpha(p.ink, 0.45 * a) });
+      });
+      const cx = [CX0 + 420, CX0 + 930];
+      const hA = ease(lt, 1.4, 1.9);
+      if (hA > 0) {
+        code(ctx, env, R4.id, cx[0], 440, { size: 30, weight: 700, color: alpha(p.ink, 0.8 * hA) });
+        code(ctx, env, R5.id, cx[1], 440, { size: 30, weight: 700, color: alpha(p.accent, hA) });
+        rect(ctx, CX0, 458, CW, 1.5, { fill: alpha(p.ink, 0.14 * hA) });
+      }
+      const rows = [
+        ['命令', R4.cmd, R5.cmd],
+        ['payload_hash', R4.hash, R5.hash],
+        ['回执', '200 · state=done', '200 · state=done'],
+      ];
+      rows.forEach(([k, v1, v2], i) => {
+        const at = 1.9 + i * 0.5;
+        const a = ease(lt, at, at + 0.45);
+        if (a <= 0) return;
+        const y = 502 + i * 46;
+        code(ctx, env, k, CX0, y, { size: 24, color: alpha(p.ink, 0.42 * a) });
+        code(ctx, env, v1, cx[0], y, { size: 26, color: alpha(p.ink, 0.82 * a) });
+        code(ctx, env, v2, cx[1], y, { size: 26, color: alpha(p.ink, 0.82 * a) });
+      });
+      const v4 = ease(lt, 4.0, 4.5);
+      if (v4 > 0) {
+        code(ctx, env, 'verified', CX0, 650, { size: 24, color: alpha(p.ink, 0.42 * v4) });
+        code(ctx, env, 'null', cx[0], 650, { size: 30, weight: 700, color: alpha(p.ink, 0.55 * v4) });
+      }
+      const v5 = ease(lt, 6.6, 7.1);
+      if (v5 > 0) code(ctx, env, R5.verified, cx[1], 650, { size: 26, weight: 600, color: alpha(p.accent, 0.9 * v5) });
+      const w4 = ease(lt, 4.8, 5.3);
+      if (w4 > 0) {
+        code(ctx, env, 'verdict', CX0, 742, { size: 24, color: alpha(p.ink, 0.42 * w4) });
+        T(ctx, env, R4.verdict, cx[0], 800, { size: 52, weight: 700, color: alpha(p.ink, 0.86 * w4), align: 'left' });
+      }
+      const w5 = ease(lt, 7.4, 7.9);
+      if (w5 > 0) T(ctx, env, R5.verdict, cx[1], 800, { size: 52, weight: 700, color: alpha(p.accent, w5), align: 'left' });
+      const fa = ease(lt, 9.6, 10.1);
+      if (fa > 0) T(ctx, env, '两次都是 outcome ok —— 区别只在有没有读回', W / 2, 900, { size: 32, weight: 600, color: alpha(p.ink, 0.8 * fa) });
+    } },
+    { id: 'gates', dt: 7.5, draw(ctx, lt) {
+      shell(ctx, env, 3);
+      zoneHead(ctx, env, '写类动作 · 两闸', '未确认 → 零副作用');
       const cards = [
         ['consumptive: true', '未确认', '400 CONSUMPTIVE_REQUIRED', '零副作用'],
         ['idempotency_key', '缺幂等键', '400 IDEMPOTENCY_KEY_REQUIRED', '写类必带 · 命中回首次原件'],
@@ -516,55 +399,56 @@ function buildA3(env, t0 = 45) {
         code(ctx, env, note, x + 28, 604, { size: 24, color: alpha(p.ink, 0.45 * a) });
       });
       if (lt > 2.2) T(ctx, env, '先确认，再幂等 · 超时 / 断线 → 先回读，不自动重试', W / 2, 760, { size: 40, weight: 600, color: alpha(p.ink, 0.85 * ease(lt, 2.2, 2.7)) });
-      flowStrip(ctx, env, 2);
     } },
-    { id: 'end', dt: 2.5, draw(ctx, lt, gt) {
+    { id: 'end', dt: 5, draw(ctx, lt) {
       shell(ctx, env, 3);
       zoneHead(ctx, env, 'POST /run · end', '回同一份投影');
-      code(ctx, env, '{ "action": "end" }', CX0, 380, { size: 40, weight: 700, color: alpha(p.ink, 0.85) });
-      code(ctx, env, '→ outcome: "ok" · span_total: 3 · event_total: 3', CX0, 460, { size: 36, color: p.accent });
-      if (lt > 0.5) hero(ctx, env, '回执到手。', lt - 0.5, 2.0, { y: 620, size: 110 });
-      T(ctx, env, '下一步：回读', W / 2, 740, { size: 40, color: alpha(p.ink, 0.7) });
+      code(ctx, env, '{ "action": "end" }', CX0, 370, { size: 40, weight: 700, color: alpha(p.ink, 0.85) });
+      code(ctx, env, '→ outcome: ok · span_total 5 · event_total 5 · 563 ms', CX0, 450, { size: 34, color: p.accent });
+      if (lt > 0.4) hero(ctx, env, '回执到手。', lt - 0.4, 3.2, { y: 640, size: 104 });
+      const a = ease(lt, 3.5, 4.0);
+      if (a > 0) T(ctx, env, '下一步：回读', W / 2, 760, { size: 40, weight: 500, color: alpha(p.ink, 0.7 * a) });
     } },
   ]);
 }
 
-// ── 幕 4 · 回读（80–105）─────────────────────────────────────────
-function buildA4(env, t0 = 80) {
+// ── 幕 4 · 回读（82.5–100）──────────────────────────────────────────
+function buildA4(env, t0 = 82.5) {
   const { W, H } = env, p = env.cfg.palette;
   return mk(env, t0, 'a4', [
-    { id: 'trace', dt: 9, draw(ctx, lt, gt) {
+    { id: 'trace', dt: 10, draw(ctx, lt) {
       shell(ctx, env, 4);
-      clickNav(ctx, env, 4, lt, 0.35);
-      zoneHead(ctx, env, '台账 · GET /trace?run_id=r-20261116-0001', '要会话头 X-ACS-Session（无头 401 SESSION_REQUIRED）');
-      gantt(ctx, env, lt);
-      const sa = ease(lt, 2.6, 3.1);
-      if (sa > 0) {
-        T(ctx, env, 'outcome: ok · span_total: 3 · event_total: 3 · 50.88 s', CX0, 840, { size: 34, weight: 700, align: 'left', color: alpha(p.ink, sa) });
-        T(ctx, env, '端点回执 == 磁盘 trace · 逐字段相同', CX0, 896, { size: 36, weight: 700, align: 'left', color: alpha(p.accent, sa) });
+      zoneHead(ctx, env, '台账 · GET /trace', 'GET /trace?run_id=r-20261122-0005 · 无会话头 → 401 SESSION_REQUIRED');
+      const colL = CX0 + 300, colE = CX0 + 700, colR = CX0 + 760;
+      const ha = ease(lt, 0.3, 0.8);
+      if (ha > 0) {
+        code(ctx, env, 'GET /trace 回执', colL, 330, { size: 26, weight: 700, color: alpha(p.accent, ha) });
+        code(ctx, env, '磁盘 runs/r-20261122-0005.trace.json', colR, 330, { size: 26, weight: 700, color: alpha(p.accent, ha) });
+        rect(ctx, CX0, 346, CW, 1.5, { fill: alpha(p.ink, 0.14 * ha) });
       }
-      flowStrip(ctx, env, 3);
-    } },
-    { id: 'three', dt: 6.5, draw(ctx, lt, gt) {
-      shell(ctx, env, 4);
-      zoneHead(ctx, env, '三产物 · 同名三目录', 'reports/runs · feedback · gaps');
       const rows = [
-        ['reports/runs/r-20261116-0001.trace.json', 'span_total 3 · event_total 3 · outcome ok'],
-        ['reports/feedback/r-20261116-0001.feedback.json', 'record_total 0'],
-        ['reports/gaps/r-20261116-0001.gap.json', 'expected_total 3 · gap_total 0'],
+        ['run_id', R5.id, R5.id],
+        ['target_id', R5.target, R5.target],
+        ['outcome', 'ok', 'ok'],
+        ['span_total', '5', '5'],
+        ['event_total', '5', '5'],
+        ['evidence.verdict', 'EFFECTIVE', 'EFFECTIVE'],
       ];
-      rows.forEach(([f, d], i) => {
-        const a = ease(lt, 0.3 + i * 0.35, 0.8 + i * 0.35);
+      rows.forEach(([k, v1, v2], i) => {
+        const a = ease(lt, 0.9 + i * 0.75, 1.35 + i * 0.75);
         if (a <= 0) return;
-        const y = 310 + i * 170;
-        rect(ctx, CX0, y, CW, 140, { fill: alpha(p.ink, 0.035 * a), stroke: alpha(p.ink, 0.22 * a), lw: 2 });
-        code(ctx, env, f, CX0 + 24, y + 56, { size: 30, weight: 600, color: alpha(p.ink, 0.3 + 0.6 * a) });
-        code(ctx, env, d, CX0 + 24, y + 108, { size: 28, color: alpha(p.accent, a) });
+        const y = 410 + i * 62;
+        code(ctx, env, k, CX0, y, { size: 24, color: alpha(p.ink, 0.42 * a) });
+        code(ctx, env, v1, colL, y, { size: 28, color: alpha(p.ink, 0.85 * a) });
+        code(ctx, env, '=', colE, y, { size: 28, weight: 700, color: alpha(p.accent, 0.9 * a), align: 'center' });
+        code(ctx, env, v2, colR, y, { size: 28, color: alpha(p.ink, 0.85 * a) });
       });
-      T(ctx, env, '有 expects 才产 gap —— 少一件不是丢件', CX0, 860, { size: 34, weight: 600, align: 'left', color: alpha(p.ink, 0.8) });
-      flowStrip(ctx, env, 3);
+      const fa = ease(lt, 5.8, 6.3);
+      if (fa > 0) T(ctx, env, '同一个投影 · 两个出口 · 逐字段相同', W / 2, 860, { size: 38, weight: 700, color: alpha(p.accent, fa) });
+      const ga = ease(lt, 7.2, 7.7);
+      if (ga > 0) code(ctx, env, '另两份同源产物：reports/feedback/r-20261122-0005.feedback.json · reports/gaps/r-20261122-0005.gap.json', W / 2, 916, { size: 22, color: alpha(p.ink, 0.42 * ga), align: 'center' });
     } },
-    { id: 'verdict', dt: 5, draw(ctx, lt, gt) {
+    { id: 'verdict', dt: 7.5, draw(ctx, lt) {
       shell(ctx, env, 4);
       zoneHead(ctx, env, 'verdict 只有三个', '核心裁决 · 客户端不提交');
       const vs = [
@@ -576,49 +460,35 @@ function buildA4(env, t0 = 80) {
         const a = ease(lt, 0.25 + i * 0.3, 0.75 + i * 0.3);
         if (a <= 0) return;
         const x = CX0 + i * 504;
-        rect(ctx, x, 300, 484, 250, { fill: alpha(p.ink, 0.035 * a), stroke: alpha(i === 2 ? p.accent : p.ink, (i === 2 ? 0.6 : 0.22) * a), lw: 2 });
-        code(ctx, env, v, x + 24, 400, { size: 44, weight: 700, color: alpha(i === 2 ? p.accent : p.ink, 0.25 + 0.7 * a) });
-        T(ctx, env, d, x + 24, 480, { size: 28, color: alpha(p.ink, 0.55 * a), align: 'left' });
+        rect(ctx, x, 290, 484, 190, { fill: alpha(p.ink, 0.035 * a), stroke: alpha(i === 2 ? p.accent : p.ink, (i === 2 ? 0.6 : 0.22) * a), lw: 2 });
+        T(ctx, env, v, x + 24, 372, { size: 44, weight: 700, color: alpha(i === 2 ? p.accent : p.ink, (0.25 + 0.7) * a), align: 'left' });
+        T(ctx, env, d, x + 24, 434, { size: 28, color: alpha(p.ink, 0.55 * a), align: 'left' });
       });
-      T(ctx, env, '缺回读 → 一律 UNVERIFIED · 不许默认成功', W / 2, 700, { size: 44, weight: 700, color: alpha(p.accent, ease(lt, 2.0, 2.5)) });
-      flowStrip(ctx, env, 3);
-    } },
-    { id: 'attr', dt: 4.5, draw(ctx, lt, gt) {
-      shell(ctx, env, 4);
-      zoneHead(ctx, env, '没成 → 归到最深的失败 Span', '五层栈 · model / context / tool / exec / product');
-      const layers = [
-        ['model', '目标选错'],
-        ['context', '档案没写 · 字段没取到'],
-        ['tool', '走错端点 · 参数面不全'],
-        ['exec', '缺通道码 · 目标不在场 · 回读不一致'],
-        ['product', '过程全绿 · 语义目标没达成'],
-      ];
-      layers.forEach(([k, d], i) => {
-        const a = ease(lt, 0.2 + i * 0.14, 0.6 + i * 0.14);
-        if (a <= 0) return;
-        const y = 300 + i * 92;
-        rect(ctx, CX0, y, CW, 76, { fill: alpha(p.ink, 0.03 * a), stroke: alpha(i === 3 ? p.accent : p.ink, (i === 3 ? 0.6 : 0.2) * a), lw: 2 });
-        code(ctx, env, k, CX0 + 20, y + 50, { size: 30, weight: 700, color: alpha(i === 3 ? p.accent : p.ink, 0.25 + 0.7 * a) });
-        code(ctx, env, d, CX0 + 220, y + 50, { size: 26, color: alpha(p.ink, 0.2 + 0.6 * a) });
-      });
-      T(ctx, env, '层未知 → next_probe · limited ≠ failed', CX0, 800, { size: 32, weight: 600, align: 'left', color: alpha(p.ink, 0.8) });
-      T(ctx, env, 'limited（no_control_tree）  /  failed（TARGET_NOT_RUNNING）', CX0, 860, { size: 26, align: 'left', color: alpha(p.ink, 0.5) });
-      flowStrip(ctx, env, 3);
+      const la = ease(lt, 2.4, 2.9);
+      if (la > 0) T(ctx, env, '缺回读 → 一律 UNVERIFIED · 不许默认成功', W / 2, 560, { size: 40, weight: 700, color: alpha(p.accent, la) });
+      const ba = ease(lt, 4.2, 4.7);
+      if (ba > 0) T(ctx, env, '没成 → 归到最深的失败 Span', W / 2, 660, { size: 32, weight: 600, color: alpha(p.ink, 0.8 * ba) });
+      const ca = ease(lt, 4.8, 5.3);
+      if (ca > 0) T(ctx, env, 'model · context · tool · exec · product', W / 2, 720, { size: 34, weight: 600, color: alpha(p.ink, 0.7 * ca) });
+      const da = ease(lt, 5.8, 6.3);
+      if (da > 0) T(ctx, env, '层未知 → next_probe · limited ≠ failed', W / 2, 800, { size: 30, weight: 500, color: alpha(p.ink, 0.45 * da) });
     } },
   ]);
 }
 
-// ── 幕 5 · 收（105–120）──────────────────────────────────────────
-function buildA5(env, t0 = 105) {
+// ── 幕 5 · 收（100–120）────────────────────────────────────────────
+function buildA5(env, t0 = 100) {
   const { W, H } = env, p = env.cfg.palette;
   return mk(env, t0, 'a5', [
-    { id: 'bound', dt: 6, draw(ctx, lt, gt) {
-      shell(ctx, env, 4);
+    { id: 'bound', dt: 10, draw(ctx, lt) {
+      shell(ctx, env, -1);
       zoneHead(ctx, env, '边界', '控制面，不是自动化魔法');
       const a = ease(lt, 0.2, 0.7);
-      rect(ctx, CX0, 296, CW, 200, { fill: 'rgba(0,0,0,0.35)', stroke: alpha(p.ink, 0.25 * a), lw: 2 });
-      code(ctx, env, 'HTTP 503  TARGET_NOT_RUNNING', CX0 + 28, 380, { size: 52, weight: 700, color: alpha(p.accent, a) });
-      code(ctx, env, 'launch: "…"  →  由人拉起。服务不代起。', CX0 + 28, 450, { size: 30, color: alpha(p.ink, 0.75 * a) });
+      if (a > 0) {
+        rect(ctx, CX0, 296, CW, 200, { fill: 'rgba(0,0,0,0.35)', stroke: alpha(p.ink, 0.25 * a), lw: 2 });
+        code(ctx, env, 'HTTP 503  TARGET_NOT_RUNNING', CX0 + 28, 380, { size: 52, weight: 700, color: alpha(p.accent, a) });
+        code(ctx, env, 'launch: "…"  →  由人拉起。服务不代起。', CX0 + 28, 450, { size: 30, color: alpha(p.ink, 0.75 * a) });
+      }
       const B = ['不代起', '不取凭据', '不跨机', '不碰私密面'];
       B.forEach((s, i) => {
         const b = ease(lt, 1.2 + i * 0.25, 1.7 + i * 0.25);
@@ -627,32 +497,73 @@ function buildA5(env, t0 = 105) {
         rect(ctx, x, 560, 360, 110, { fill: alpha(p.ink, 0.035 * b), stroke: alpha(p.ink, 0.25 * b), lw: 2 });
         T(ctx, env, s, x + 180, 626, { size: 40, weight: 700, color: alpha(p.ink, 0.25 + 0.7 * b) });
       });
-      T(ctx, env, '判形结论归人 · 面板只读为主', W / 2, 760, { size: 32, color: alpha(p.ink, 0.6) });
-      flowStrip(ctx, env, 4);
+      const sa = ease(lt, 4.0, 4.6);
+      if (sa > 0) T(ctx, env, '最贵的不是代码 —— 每个目标都要有人把它拉起来', W / 2, 760, { size: 40, weight: 600, color: alpha(p.ink, 0.88 * sa) });
+      const ta = ease(lt, 5.4, 6.0);
+      if (ta > 0) T(ctx, env, '判形结论归人 · 面板只读为主', W / 2, 850, { size: 30, weight: 500, color: alpha(p.ink, 0.5 * ta) });
     } },
-    { id: 'final', dt: 4.5, chrome: false, grain: false, draw(ctx, lt, gt) {
+    { id: 'final', dt: 5, chrome: false, grain: false, draw(ctx, lt, gt) {
       whiteField(ctx, env);
       sweepDark(ctx, gt, W, H);
-      hero(ctx, env, '回执不是证据，', lt, 4.5, { y: 470, size: 130, color: p.ground });
-      hero(ctx, env, '回读才是。', lt, 4.5, { y: 640, size: 150, color: p.ground });
+      hero(ctx, env, '回执不是证据，', lt, 5, { y: 470, size: 130, color: p.ground });
+      hero(ctx, env, '回读才是。', lt, 5, { y: 640, size: 150, color: p.ground });
       const u = clamp(lt / 3.6);
       rect(ctx, W / 2 - 520 * u, 700, 1040 * u, 18, { fill: alpha(p.ground, 0.9) });
     } },
-    { id: 'end', dt: 4.5, draw(ctx, lt, gt) {
-      shell(ctx, env, -1, 0.35);
-      hero(ctx, env, 'ACS · 18590', lt, 4.5, { y: 470, size: 130 });
-      T(ctx, env, '回执不是证据，回读才是。', W / 2, 570, { size: 46, color: p.accent });
-      code(ctx, env, 'Agent Control Surface · 127.0.0.1:18590/panel', W / 2, 650, { size: 26, align: 'center', color: alpha(p.ink, 0.55) });
-      code(ctx, env, '概览 · 形态与模式 · 目标 · 命令台 · 台账 · 摩擦 · 能力 · 工具包 · 日志', W / 2, 740, { size: 26, align: 'center', color: alpha(p.ink, 0.42) });
+    { id: 'end', dt: 5, draw(ctx, lt) {
+      shell(ctx, env, -1, 0.22);
+      hero(ctx, env, 'ACS · 18590', lt, 5, { y: 400, size: 100 });
+      const a1 = ease(lt, 0.6, 1.1);
+      if (a1 > 0) T(ctx, env, 'Agent Control Surface · 127.0.0.1:18590/panel', W / 2, 470, { size: 30, weight: 500, color: alpha(p.ink, 0.6 * a1) });
+      const a2 = ease(lt, 1.2, 1.7);
+      if (a2 > 0) code(ctx, env, 'curl -s 127.0.0.1:18590/health', W / 2, 560, { size: 34, weight: 600, color: alpha(p.accent, a2), align: 'center' });
+      const a3 = ease(lt, 1.8, 2.3);
+      if (a3 > 0) T(ctx, env, 'github.com/Rushiera/Agent-Control-Surface', W / 2, 630, { size: 30, weight: 500, color: alpha(p.ink, 0.55 * a3) });
+      const a4 = ease(lt, 2.4, 2.9);
+      if (a4 > 0) T(ctx, env, '三十秒，自己试一次', W / 2, 710, { size: 30, weight: 500, color: alpha(p.ink, 0.4 * a4) });
     } },
   ]);
 }
 
+/** 字幕（逐字稿 · 单行优先；白场反色）—— 在 makeSeg 的 chrome / motion 之后画 */
+function drawCaps(ctx, env, t) {
+  const caps = env.captions;
+  if (!Array.isArray(caps) || !caps.length) return;
+  const c = activeCaption(caps, t);
+  if (!c || !c.text) return;
+  const p = env.cfg.palette;
+  const white = t >= 110 && t < 115;     // 白场镜（a5-final）字幕用墨色
+  let size = 30, lines;
+  for (;;) {
+    lines = wrapLines(ctx, c.text, env.W - 160, { fonts: env.cfg.fonts, size, weight: 500 });
+    if (lines.length <= 1 || size <= 20) break;
+    size -= 2;
+  }
+  const lh = Math.round(size * 1.25);
+  ctx.save();
+  ctx.font = fontOf(env.cfg.fonts, 500, size);
+  ctx.fillStyle = white ? alpha(p.ground, 0.95) : alpha(p.ink, 0.92);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  let yy = env.H - 22 - (lines.length - 1) * lh;
+  for (const ln of lines) {
+    if (ln) ctx.fillText(ln, env.W / 2, yy);
+    yy += lh;
+  }
+  ctx.restore();
+}
+
 export function buildAcs(env) {
   const shots = [
-    ...buildA1(env, 0), ...buildA2(env, 22.5), ...buildA3(env, 45),
-    ...buildA4(env, 80), ...buildA5(env, 105),
+    ...buildA1(env, 0), ...buildA2(env, 27.5), ...buildA3(env, 42.5),
+    ...buildA4(env, 82.5), ...buildA5(env, 100),
   ];
+  if (Array.isArray(env.captions) && env.captions.length) {
+    for (const s of shots) {
+      const d = s.draw;
+      s.draw = (ctx, t) => { const r = d(ctx, t); drawCaps(ctx, env, t); return r; };
+    }
+  }
   const total = shots.reduce((m, s) => Math.max(m, s.end), 0);
   return { shots, total };
 }
