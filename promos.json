@@ -1,0 +1,42 @@
+{
+  "default": "kotonoha",
+  "promos": [
+    {
+      "id": "kotonoha",
+      "name": "Kotonoha",
+      "title": "Kotonoha 宣传片",
+      "config": "config.json",
+      "segments": "assets/data/segments.json",
+      "captions": "assets/data/captions.json",
+      "out": "out/promo.mp4",
+      "log": "out/promo-export.log"
+    },
+    {
+      "id": "concurrency",
+      "name": "并发协议",
+      "title": "并发协议 宣传片",
+      "config": "promos/concurrency/config.json",
+      "segments": "promos/concurrency/segments.json",
+      "out": "out/concurrency.mp4",
+      "log": "out/concurrency-export.log"
+    },
+    {
+      "id": "acs",
+      "name": "ACS",
+      "title": "ACS 宣传片",
+      "config": "promos/acs/config.json",
+      "segments": "promos/acs/segments.json",
+      "out": "out/acs.mp4",
+      "log": "out/acs-export.log"
+    },
+    {
+      "id": "cli-bridging",
+      "name": "CLI-bridging",
+      "title": "CLI-bridging 宣传片",
+      "config": "promos/cli-bridging/config.json",
+      "segments": "promos/cli-bridging/segments.json",
+      "out": "out/cli-bridging.mp4",
+      "log": "out/cli-bridging-export.log"
+    }
+  ]
+}

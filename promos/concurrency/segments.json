@@ -1,0 +1,12 @@
+[
+  { "n": 1, "name": "48%", "start": 0, "end": 5 },
+  { "n": 2, "name": "六件事", "start": 5, "end": 10 },
+  { "n": 3, "name": "触发", "start": 10, "end": 17 },
+  { "n": 4, "name": "面板", "start": 17, "end": 24 },
+  { "n": 5, "name": "一轮", "start": 24, "end": 33 },
+  { "n": 6, "name": "三角色", "start": 33, "end": 40 },
+  { "n": 7, "name": "判据", "start": 40, "end": 47 },
+  { "n": 8, "name": "假信号", "start": 47, "end": 53 },
+  { "n": 9, "name": "边界", "start": 53, "end": 57 },
+  { "n": 10, "name": "收敛", "start": 57, "end": 60 }
+]

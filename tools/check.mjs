@@ -19,6 +19,7 @@ const FROM = arg('from', null) != null ? +arg('from') : null;
 const TO = arg('to', null) != null ? +arg('to') : null;
 const SHOT = arg('shot', null);
 const PHASE = +arg('phase', 0);
+const PROMO = arg('promo', null);
 
 const RULES = {
   still: 1,             // 多少秒不动才值得说
@@ -39,7 +40,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(`${url}/preview.html?mode=export`);
+  await page.goto(`${url}/preview.html?mode=export${PROMO ? '&promo=' + encodeURIComponent(PROMO) : ''}`);
   await page.waitForFunction(() => window.__preview && window.__preview.ready, null, { timeout: 60000 });
 
   const data = await page.evaluate(async ({ step, from, to, shotId, phase }) => {

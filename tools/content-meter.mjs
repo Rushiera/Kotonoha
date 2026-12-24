@@ -14,12 +14,13 @@ const STEP = +arg('step', 0.25);
 const OUT = arg('json', '');
 const BASELINE = arg('baseline', '');
 const SHOTS = argv.includes('--shots');
+const PROMO = arg('promo', null);
 
 const { server, url } = await startServer({ port: 5185 });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  await page.goto(`${url}/preview.html?mode=export`);
+  await page.goto(`${url}/preview.html?mode=export${PROMO ? '&promo=' + encodeURIComponent(PROMO) : ''}`);
   await page.waitForFunction(() => window.__preview && window.__preview.ready, null, { timeout: 60000 });
 
   const data = await page.evaluate(async (step) => {

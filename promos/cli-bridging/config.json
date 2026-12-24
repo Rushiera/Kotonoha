@@ -1,0 +1,18 @@
+{
+  "canvas": { "width": 1920, "height": 1080, "fps": 30 },
+  "preview": { "width": 960, "height": 540 },
+  "scene": "cli-bridging",
+  "timeline": { "duration": 54 },
+  "palette": {
+    "ground": "#0e120d",
+    "ink": "#eef7e5",
+    "accent": "#a6e04a"
+  },
+  "fonts": {
+    "sans": "\"Segoe UI\", system-ui, sans-serif"
+  },
+  "assets": {},
+  "audio": { "file": "./promos/cli-bridging/score.wav", "start": 0 },
+  "post": { "enabled": false, "zoom": { "amount": 0.04, "period": 2 }, "shake": { "amp": 6, "hz": 10 } },
+  "export": { "codec": "libx264", "crf": 20 }
+}

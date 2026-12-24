@@ -30,7 +30,7 @@ export function chrome(ctx, gt, cfg, W, H, o = {}) {
   ctx.fillRect(56, 98, W - 112, 1.5);
   ctx.restore();
   rawText(ctx, `t ${gt.toFixed(3)}`, 56, 76, { fonts: MONO, size: 30, weight: 600, color: K.alpha(p.ink, 0.66 * a), align: 'left' });
-  text(ctx, 'Kotonoha', W - 56, 76, { fonts: cfg.fonts, size: 30, weight: 600, color: K.alpha(p.ink, 0.5 * a), align: 'right' });
+  text(ctx, o.name || 'Kotonoha', W - 56, 76, { fonts: cfg.fonts, size: 30, weight: 600, color: K.alpha(p.ink, 0.5 * a), align: 'right' });
 
   const x0 = 56, x1 = W - 56, y = H - 56;
   ctx.save();

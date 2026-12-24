@@ -18,7 +18,11 @@ const arg = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 && i + 1
 const OUT = path.resolve(ROOT, arg('out', 'out/selftalk.mp4'));
 const JOBS = Math.max(1, +arg('jobs', 4));
 const FORCE = has('force');
-const CACHE = path.resolve(ROOT, arg('cache', 'out/.segcache'));
+const REG = JSON.parse(fs.readFileSync(path.join(ROOT, 'promos.json'), 'utf8'));
+const PROMO = (REG.promos || []).find((p) => p.id === arg('promo', REG.default)) || (REG.promos || [])[0];
+if (!PROMO) throw new Error('no promo in promos.json');
+const IS_DEFAULT_PROMO = PROMO.id === (REG.default || 'kotonoha');
+const CACHE = path.resolve(ROOT, arg('cache', IS_DEFAULT_PROMO ? 'out/.segcache' : `out/.segcache-${PROMO.id}`));
 
 // --log <path>：console.log 同步落盘（proc-start 后台跑时看进度 / 留证据）
 const LOG = arg('log', null);
@@ -33,7 +37,7 @@ if (LOG) {
 for (const [ev, f] of [['uncaughtException', (e) => e], ['unhandledRejection', (e) => e]]) {
   process.on(ev, (e) => { console.log(`[par][FATAL] ${e && e.stack ? e.stack : e}`); process.exit(1); });
 }
-const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
+const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, PROMO.config), 'utf8'));
 const FPS = cfg.canvas.fps;
 
 const req = createRequire(import.meta.url);
@@ -66,7 +70,7 @@ let duration, shots;
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-    await page.goto(`${url}/preview.html?mode=export&w=${cfg.canvas.width}&h=${cfg.canvas.height}`);
+    await page.goto(`${url}/preview.html?mode=export&w=${cfg.canvas.width}&h=${cfg.canvas.height}&promo=${encodeURIComponent(PROMO.id)}`);
     await page.waitForFunction(() => window.__preview && window.__preview.ready, null, { timeout: 60000 });
     ({ duration, shots } = await page.evaluate(() => ({ duration: window.__preview.duration, shots: window.__preview.shots })));
   } finally { await browser.close(); server.close(); }
@@ -76,7 +80,7 @@ console.log(`[par] duration ${duration}s · ${totalFrames} 帧 @ ${FPS}fps · sh
 
 // ── 2. 段边界：assets/data/segments.json（缺省 / --even → 按帧等分） ──
 let raw;
-const segPath = path.join(ROOT, 'assets', 'data', 'segments.json');
+const segPath = path.resolve(ROOT, PROMO.segments || path.join('promos', PROMO.id, 'segments.json'));
 if (!has('even') && fs.existsSync(segPath)) {
   raw = JSON.parse(fs.readFileSync(segPath, 'utf8'))
     .map((s, i) => ({ n: s.n ?? i + 1, name: s.name ?? '', start: Math.max(0, s.start), end: Math.min(duration, s.end) }))
@@ -85,7 +89,7 @@ if (!has('even') && fs.existsSync(segPath)) {
   raw = Array.from({ length: JOBS }, (_, i) => ({ n: i + 1, name: `part${i + 1}`, start: (i * duration) / JOBS, end: ((i + 1) * duration) / JOBS }));
 }
 if (!raw.length) throw new Error('no segments');
-const segSrc = (!has('even') && fs.existsSync(segPath)) ? 'assets/data/segments.json' : '--even / 按帧等分';
+const segSrc = (!has('even') && fs.existsSync(segPath)) ? rel(segPath) : '--even / 按帧等分';
 console.log(`[par] 段界来源 ${segSrc} · ${raw.length} 段 · 段界按帧对齐（f1 = round(end×${FPS})，t1 = f1/${FPS}）`);
 let pos = 0;
 const segs = raw.map((s, i) => {
@@ -97,13 +101,18 @@ const segs = raw.map((s, i) => {
 if (pos !== totalFrames) throw new Error(`段边界没盖满片长：末帧 ${pos} ≠ ${totalFrames}`);
 
 // ── 3. 源哈希：全局面（配置 / 引擎 / 数据 / 素材）+ 段归属场景面（含该段 shot id 的源文件） ──
-const sourceFiles = [];
-for (const f of ['config.json', 'preview.html', 'pick-overrides.json']) {
-  const a = path.join(ROOT, f); if (fs.existsSync(a)) sourceFiles.push(a);
+const srcSet = new Set();
+for (const f of ['promos.json', 'preview.html', 'pick-overrides.json', PROMO.config]) {
+  const a = path.join(ROOT, f); if (fs.existsSync(a)) srcSet.add(a);
 }
 for (const d of ['src', 'assets']) {
-  const a = path.join(ROOT, d); if (fs.existsSync(a)) sourceFiles.push(...walk(a));
+  const a = path.join(ROOT, d); if (fs.existsSync(a)) for (const f of walk(a)) srcSet.add(f);
 }
+if (PROMO.config.startsWith('promos/')) {
+  const pd = path.join(ROOT, path.dirname(PROMO.config));
+  if (fs.existsSync(pd)) for (const f of walk(pd)) srcSet.add(f);
+}
+const sourceFiles = [...srcSet];
 const fh = new Map();
 const H = (f) => { if (!fh.has(f)) fh.set(f, sha(fs.readFileSync(f))); return fh.get(f); };
 
@@ -137,7 +146,7 @@ const todo = segs.filter((s) => !s.hit);
 const runSeg = (s) => new Promise((resolve, reject) => {
   const tmp = `${s.cache}.part-${process.pid}.mp4`;
   const started = Date.now();
-  const p = spawn(process.execPath, [path.join(ROOT, 'tools', 'export.mjs'), '--out', tmp, '--from', String(s.t0), '--to', String(s.t1), '--no-audio'], { cwd: ROOT });
+  const p = spawn(process.execPath, [path.join(ROOT, 'tools', 'export.mjs'), '--out', tmp, '--from', String(s.t0), '--to', String(s.t1), '--no-audio', '--promo', PROMO.id], { cwd: ROOT });
   let out = '', err = '';
   p.stdout.on('data', (d) => { out += d; });
   p.stderr.on('data', (d) => { err += d; });

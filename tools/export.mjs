@@ -12,12 +12,15 @@ import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { startServer, ROOT } from './server.mjs';
 
-const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
+const REG = JSON.parse(fs.readFileSync(path.join(ROOT, 'promos.json'), 'utf8'));
 const argv = process.argv.slice(2);
 const arg = (name, def) => {
   const i = argv.indexOf('--' + name);
   return i >= 0 ? argv[i + 1] : def;
 };
+const PROMO = (REG.promos || []).find((p) => p.id === arg('promo', REG.default)) || (REG.promos || [])[0];
+if (!PROMO) throw new Error('no promo in promos.json');
+const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, PROMO.config), 'utf8'));
 
 const SHEET = arg('sheet', null);
 const W = +arg('width', cfg.canvas.width);
@@ -48,7 +51,7 @@ try {
       console.error('[page]', m.text());
     }
   });
-  await page.goto(`${url}/preview.html?mode=export&w=${W}&h=${H}`);
+  await page.goto(`${url}/preview.html?mode=export&w=${W}&h=${H}&promo=${encodeURIComponent(PROMO.id)}`);
   await page.waitForFunction(() => window.__preview && window.__preview.ready, null, { timeout: 60000 });
   const duration = await page.evaluate(() => window.__preview.duration);
   const T0 = +arg('from', 0);

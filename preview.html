@@ -7,24 +7,40 @@
   html, body { margin: 0; background: #0a0a0a; color: #aaa; font: 14px/1.4 system-ui, sans-serif; }
   #stage { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; position: relative; }
   canvas { display: block; max-width: 100%; }
-  #bar { display: flex; gap: 10px; align-items: center; width: min(960px, 100%); }
+  #promos { display: flex; gap: 8px; width: min(960px, 100%); flex-wrap: wrap; }
+  #promos button { background: #171717; color: #999; border: 1px solid #2e2e2e; border-radius: 999px; padding: 5px 16px; cursor: pointer; font-size: 14px; }
+  #promos button:hover { color: #fff; border-color: #ff5b2e; }
+  #promos button.on { color: #111; background: #ff5b2e; border-color: #ff5b2e; font-weight: 600; }
+  #bar { display: flex; gap: 10px; align-items: center; width: min(960px, 100%); flex-wrap: wrap; }
   #segs { display: flex; gap: 6px; width: min(960px, 100%); flex-wrap: wrap; }
   #segs button { background: #1e1e1e; color: #bbb; border: 1px solid #333; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
   #segs button:hover { color: #fff; border-color: #ff5b2e; }
   #pick { width: min(960px, 100%); }
-  #seek { flex: 1; }
+  #seek { flex: 1; min-width: 160px; }
   #tc { font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
+  #vol { width: 70px; }
+  #mute { width: 34px; }
+  #exportBtn { background: #1e1e1e; color: #ddd; border: 1px solid #444; border-radius: 4px; padding: 4px 12px; cursor: pointer; }
+  #exportBtn:hover { color: #fff; border-color: #ff5b2e; }
+  #exportBtn:disabled { opacity: 0.5; cursor: default; }
+  #exportMsg { font-size: 12px; color: #9a9a9a; max-width: 100%; word-break: break-all; }
+  #exportMsg a { color: #ff8a5c; }
   body.export #stage { padding: 0; gap: 0; }
-  body.export #bar, body.export #pick { display: none; }
+  body.export #bar, body.export #pick, body.export #segs, body.export #promos { display: none; }
 </style>
 </head>
 <body>
 <div id="stage">
+  <div id="promos"></div>
   <canvas id="view"></canvas>
   <div id="bar">
     <button id="play">play</button>
     <input id="seek" type="range" min="0" max="5" step="0.001" value="0">
     <span id="tc">0.000</span>
+    <button id="mute" title="音频开关">🔊</button>
+    <input id="vol" type="range" min="0" max="1" step="0.01" value="0.85" title="音量">
+    <button id="exportBtn" title="服务器后台跑 export-par，导出 mp4 到 out/">导出视频</button>
+    <span id="exportMsg"></span>
   </div>
   <div id="segs"></div>
   <div id="pick"></div>
@@ -36,13 +52,24 @@ import { setupPickUi } from './src/ui/pick-ui.js';
 import { loadCaptions } from './src/engine/captions.js';
 import { loadImages } from './src/engine/assets.js';
 
+// ── 多项目：promos.json 注册表 → 每支 promo 自己的 config / segments / audio ──
 const qs = new URLSearchParams(location.search);
 const isExport = qs.get('mode') === 'export';
-const cfg = await (await fetch('./config.json')).json();
+const registry = await (await fetch('./promos.json')).json();
+const promos = registry.promos || [];
+const promoId = qs.get('promo') || registry.default || (promos[0] && promos[0].id);
+const promo = promos.find((p) => p.id === promoId) || promos[0];
+if (!promo) throw new Error('no promo in promos.json');
+document.title = (promo.title || promo.name || promo.id) + ' — preview';
+
+const cfg = await (await fetch('./' + promo.config)).json();
 const assets = await loadImages(cfg.assets || {});
 let captions = [];
-try { captions = await loadCaptions('./assets/data/captions.json'); }
-catch (e) { console.warn('[captions] optional: ' + e.message); }
+const capPath = promo.captions || cfg.captions || '';
+if (capPath) {
+  try { captions = await loadCaptions('./' + capPath.replace(/^\.?\//, '')); }
+  catch (e) { console.warn('[captions] optional: ' + e.message); }
+}
 const canvas = document.getElementById('view');
 
 if (isExport) {
@@ -54,6 +81,7 @@ if (isExport) {
   Pick.en = false;   // 无 override 时零开销
   window.__preview = {
     ready: true,
+    promo: promo.id,
     duration: film.duration,
     fps: film.fps,
     // 段级增量导出（export-par.mjs）用：shot 清单（id + 起止）→ 判「哪一段依赖哪些场景源文件」
@@ -71,7 +99,21 @@ if (isExport) {
     pick: Pick,
   };
 } else {
-  // 预览：画布按 preview 尺寸；播放 = rAF 墙钟 → t（展示层，不进帧函数）。
+  // ── 项目切换（多支 promo 共用这一页）──
+  const promoHost = document.getElementById('promos');
+  for (const pr of promos) {
+    const b = document.createElement('button');
+    b.textContent = pr.name || pr.id;
+    b.title = pr.title || pr.name || pr.id;
+    if (pr.id === promo.id) b.classList.add('on');
+    b.onclick = () => {
+      if (pr.id === promo.id) return;
+      location.search = '?promo=' + encodeURIComponent(pr.id);
+    };
+    promoHost.appendChild(b);
+  }
+
+  // 预览：画布按 preview 尺寸；播放 = 墙钟（无音频）/ 音频时钟（有音频）→ t（展示层，不进帧函数）。
   canvas.width = cfg.preview?.width ?? 960;
   canvas.height = cfg.preview?.height ?? 540;
   const film = createFilm({ canvas, cfg, assets, captions });
@@ -80,16 +122,46 @@ if (isExport) {
   let t = qs.has('t') ? +qs.get('t') : 0;
   let playing = false, t0 = 0, at = 0;
 
+  // ── 音频：preview 以前不放声音（config.audio 只给 export 用）——现在播放时同步放 ──
+  const muteBtn = document.getElementById('mute'), volEl = document.getElementById('vol');
+  let audio = null, audioStart = 0;
+  if (cfg.audio?.file) {
+    audio = new Audio(cfg.audio.file);
+    audio.preload = 'auto';
+    audio.volume = +volEl.value;
+    audioStart = +(cfg.audio.start || 0);
+  } else {
+    muteBtn.style.display = 'none';
+    volEl.style.display = 'none';
+  }
+  function syncAudio() {
+    if (!audio) return;
+    try { audio.currentTime = Math.max(0, audioStart + t); } catch { /* not ready */ }
+  }
+  muteBtn.onclick = () => {
+    if (!audio) return;
+    audio.muted = !audio.muted;
+    muteBtn.textContent = audio.muted ? '🔇' : '🔊';
+  };
+  volEl.oninput = () => { if (audio) audio.volume = +volEl.value; };
+
   function setT(v) {
     t = Math.min(Math.max(0, v), film.duration - 1e-6);
     film.renderFrame(t);
     seek.value = String(t);
     tc.textContent = t.toFixed(3);
   }
-  function stop() { playing = false; playBtn.textContent = 'play'; }
+  function stop() {
+    playing = false; playBtn.textContent = 'play';
+    if (audio && !audio.paused) audio.pause();
+  }
   function tick() {
     if (!playing) return;
-    setT(t0 + (performance.now() - at) / 1000);
+    // 有音频且正在放 → 用音频时钟（音画不漂）；否则墙钟
+    const now = (audio && !audio.paused && !audio.ended)
+      ? audio.currentTime - audioStart
+      : t0 + (performance.now() - at) / 1000;
+    setT(now);
     if (t >= film.duration - 1e-6) return stop();
     requestAnimationFrame(tick);
   }
@@ -97,25 +169,34 @@ if (isExport) {
     if (playing) return stop();
     playing = true; playBtn.textContent = 'pause';
     t0 = t >= film.duration - 1e-6 ? 0 : t; at = performance.now();
+    if (audio) {
+      syncAudio();
+      audio.play().catch(() => {});
+    }
     requestAnimationFrame(tick);
   };
-  seek.oninput = () => { stop(); setT(+seek.value); };
+  seek.oninput = () => { stop(); setT(+seek.value); syncAudio(); };
 
   setT(t);
-  window.__preview = { ready: true, engine: film, setT, pick: Pick };
+  syncAudio();
+  window.__preview = { ready: true, engine: film, setT, pick: Pick, promo: promo.id, duration: film.duration, audio };
   window.__pick = Pick;
-  // 分段导航（assets/data/segments.json · 可选）
-  fetch('./assets/data/segments.json').then((r) => (r.ok ? r.json() : [])).then((segs) => {
-    const host = document.getElementById('segs');
-    if (!host || !Array.isArray(segs)) return;
-    for (const s of segs) {
-      const b = document.createElement('button');
-      b.textContent = `${s.n} · ${s.name}`;
-      b.title = `${s.start}–${s.end}s`;
-      b.onclick = () => { stop(); setT(s.start); };
-      host.appendChild(b);
-    }
-  }).catch(() => {});
+
+  // 分段导航（promo.segments · 可选）
+  if (promo.segments) {
+    fetch('./' + promo.segments).then((r) => (r.ok ? r.json() : [])).then((segs) => {
+      const host = document.getElementById('segs');
+      if (!host || !Array.isArray(segs)) return;
+      for (const s of segs) {
+        const b = document.createElement('button');
+        b.textContent = `${s.n} · ${s.name}`;
+        b.title = `${s.start}–${s.end}s`;
+        b.onclick = () => { stop(); setT(s.start); syncAudio(); };
+        host.appendChild(b);
+      }
+    }).catch(() => {});
+  }
+
   setupPickUi({
     canvas,
     stage: document.getElementById('stage'),
@@ -124,6 +205,50 @@ if (isExport) {
     getT: () => t,
     redraw: () => setT(t),
   });
+
+  // ── 手动导出视频：POST /api/export → 服务器跑 export-par → 轮询状态 → 给下载链接 ──
+  const exportBtn = document.getElementById('exportBtn');
+  const exportMsg = document.getElementById('exportMsg');
+  let exportTimer = null;
+  async function refreshExport() {
+    try {
+      const r = await fetch('/api/export/status?promo=' + encodeURIComponent(promo.id));
+      const j = await r.json();
+      const job = j.job;
+      if (!job) { exportMsg.textContent = ''; return; }
+      if (job.state === 'running') {
+        const sec = Math.round((Date.now() - job.startedAt) / 1000);
+        exportMsg.textContent = `导出中… ${sec}s ${job.tail ? '· ' + String(job.tail).slice(-80) : ''}`;
+      } else if (job.state === 'done') {
+        exportMsg.innerHTML = `导出完成 · <a href="${job.url}" download>${job.out}</a> · ${(job.bytes / 1048576).toFixed(1)} MB`;
+        if (exportTimer) { clearInterval(exportTimer); exportTimer = null; }
+      } else {
+        exportMsg.textContent = `导出失败 · ${job.error || '?'} ${job.tail ? '· ' + String(job.tail).slice(-60) : ''}`;
+        if (exportTimer) { clearInterval(exportTimer); exportTimer = null; }
+      }
+    } catch (e) {
+      exportMsg.textContent = '状态查询失败: ' + e.message;
+    }
+  }
+  exportBtn.onclick = async () => {
+    exportBtn.disabled = true;
+    try {
+      const r = await fetch('/api/export', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ promo: promo.id }),
+      });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || 'export request failed');
+      exportMsg.textContent = '导出已启动…';
+      if (exportTimer) clearInterval(exportTimer);
+      exportTimer = setInterval(refreshExport, 1500);
+      refreshExport();
+    } catch (e) {
+      exportMsg.textContent = '导出失败: ' + e.message;
+    }
+    exportBtn.disabled = false;
+  };
+  refreshExport();
 }
 </script>
 </body>

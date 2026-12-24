@@ -1,8 +1,12 @@
 // 静态文件服务器（零依赖）——preview 与 export 共用。
 //   node tools/server.mjs [--port 5173]
+// 外加两个本地 API（preview 的「导出视频」按钮用）：
+//   POST /api/export            body {promo, jobs?} → 起 export-par（后台）→ {ok, job}
+//   GET  /api/export/status?promo=<id>             → {ok, job|null}（state / tail / out / bytes）
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,10 +27,102 @@ const MIME = {
   '.mp4': 'video/mp4',
 };
 
+// ── 导出作业（进程内台账） ───────────────────────────────────────────
+const exportJobs = new Map();   // promo id → { promo, state, startedAt, endedAt, out, log, error }
+
+function readRegistry() {
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'promos.json'), 'utf8')); }
+  catch { return { promos: [] }; }
+}
+function sendJson(res, code, obj) {
+  const b = JSON.stringify(obj);
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(b), 'Cache-Control': 'no-store' });
+  res.end(b);
+}
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    let s = '';
+    req.on('data', (d) => { s += d; if (s.length > 65536) req.destroy(); });
+    req.on('end', () => { try { resolve(JSON.parse(s || '{}')); } catch { resolve({}); } });
+    req.on('error', () => resolve({}));
+  });
+}
+function tailLine(file) {
+  try {
+    const b = fs.readFileSync(file);
+    const lines = b.toString('utf8').split(/\r?\n/).filter(Boolean);
+    return lines.length ? lines[lines.length - 1] : '';
+  } catch { return ''; }
+}
+function pubJob(j) {
+  if (!j) return null;
+  let bytes = 0;
+  try { bytes = fs.statSync(path.join(ROOT, j.out)).size; } catch { /* not yet */ }
+  let tail = '';
+  try {
+    const p = path.join(ROOT, j.log);
+    if (fs.existsSync(p)) tail = tailLine(p);
+  } catch { /* ignore */ }
+  return {
+    promo: j.promo, state: j.state, startedAt: j.startedAt, endedAt: j.endedAt || null,
+    out: j.out, url: '/' + j.out.replace(/\\/g, '/'), bytes, error: j.error || null, tail,
+  };
+}
+function startExportJob(promo, jobs) {
+  const out = promo.out || `out/${promo.id}.mp4`;
+  const log = promo.log || `out/${promo.id}-export.log`;
+  const args = [
+    path.join(ROOT, 'tools', 'export-par.mjs'),
+    '--promo', promo.id,
+    '--out', out,
+    '--jobs', String(jobs || 4),
+    '--log', log,
+  ];
+  const job = { promo: promo.id, state: 'running', startedAt: Date.now(), endedAt: null, out, log, error: null };
+  exportJobs.set(promo.id, job);
+  const child = spawn(process.execPath, args, { cwd: ROOT, stdio: 'ignore' });
+  child.on('exit', (code) => {
+    job.endedAt = Date.now();
+    if (code === 0) job.state = 'done';
+    else { job.state = 'error'; job.error = `export-par exit ${code}`; }
+  });
+  child.on('error', (e) => { job.state = 'error'; job.error = e.message; });
+  return job;
+}
+
+async function handleApi(req, res, url) {
+  if (url.pathname === '/api/export' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    const reg = readRegistry();
+    const promo = (reg.promos || []).find((p) => p.id === body.promo);
+    if (!promo) return sendJson(res, 404, { ok: false, error: 'unknown promo' });
+    const cur = exportJobs.get(promo.id);
+    if (cur && cur.state === 'running') return sendJson(res, 200, { ok: true, job: pubJob(cur) });
+    const job = startExportJob(promo, body.jobs);
+    return sendJson(res, 200, { ok: true, job: pubJob(job) });
+  }
+  if (url.pathname === '/api/export/status' && req.method === 'GET') {
+    const id = url.searchParams.get('promo') || '';
+    return sendJson(res, 200, { ok: true, job: pubJob(exportJobs.get(id)) });
+  }
+  return false;
+}
+
 function serveFile(req, res) {
+  let url;
+  try { url = new URL(req.url, 'http://x'); }
+  catch { res.writeHead(400).end(); return; }
+
+  if (url.pathname.startsWith('/api/')) {
+    handleApi(req, res, url).then((handled) => {
+      if (handled === false) sendJson(res, 404, { ok: false, error: 'not found' });
+    }).catch((e) => sendJson(res, 500, { ok: false, error: String(e && e.message || e) }));
+    return;
+  }
+
   let rel;
   try {
-    rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    rel = decodeURIComponent(url.pathname);
   } catch {
     res.writeHead(400).end();
     return;
@@ -44,7 +140,7 @@ function serveFile(req, res) {
       return;
     }
     const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
-    // Range（视频拖动必需）：bytes=a-b / bytes=a- / bytes=-n → 206
+    // Range（视频 / 音频拖动必需）：bytes=a-b / bytes=a- / bytes=-n → 206
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     if (m && (m[1] || m[2])) {
       let start, end;
