@@ -6,6 +6,7 @@
 //   { bpm, beatsPerBar, duration, sampleRate?, peak?, tracks: [ { voice, gain?, notes: [[t,dur,midi,vel?], ...] } ] }
 //   t / dur 单位秒 · midi 0-127 · vel 0-1（缺省 1）· peak = 峰值归一目标（缺省 0.45，BGM 轻）
 // 规定：无随机、无墙钟——同一份乐谱永远产出同一份 wav（sha256 可对账）。
+// 音色（VOICES）：pad · pluck · bass · bell · organ · strings · lead · sub · marimba · glass · flute · brass · choir · harp · synth · epiano · vibes · pluckbass · block ｜ 鼓：kick · snare · tom · clap · crash · rim · hat · tick · shaker · cowbell
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -25,6 +26,78 @@ const VOICES = {
   kick:  { mode: 'kick',  attack: 0.002, tau: 0.09, drop: 2.5, dropTau: 0.035 },
   snare: { mode: 'snare', attack: 0.001, tau: 0.10 },
   hat:   { mode: 'hat',   attack: 0.001, tau: 0.03 },
+
+  // ── 2026-12-24 扩展（四会话共用 · 只追加）──────────────────────────
+  // 音高类（renderNote：harmonics 谐波表 + ADSR）
+  organ:   { attack: 0.02, decay: 0.35, sustain: 0.85, release: 0.22,
+             harmonics: [[1, 1.0, 'sine'], [2, 0.55, 'sine'], [3, 0.32, 'sine'], [4, 0.16, 'sine'], [6, 0.08, 'sine']] },
+  strings: { attack: 0.32, decay: 1.10, sustain: 0.88, release: 0.55,
+             harmonics: [[1, 1.0, 'saw'], [1.006, 0.55, 'saw'], [2, 0.28, 'triangle']] },
+  lead:    { attack: 0.012, decay: 0.30, sustain: 0.55, release: 0.16,
+             harmonics: [[1, 1.0, 'square'], [2, 0.24, 'saw'], [3, 0.10, 'triangle']] },
+  sub:     { attack: 0.02, decay: 0.50, sustain: 0.80, release: 0.20,
+             harmonics: [[1, 1.0, 'sine'], [2, 0.10, 'sine']] },
+  marimba: { attack: 0.002, decay: 0.22, sustain: 0.05, release: 0.16,
+             harmonics: [[1, 1.0, 'sine'], [4, 0.30, 'sine'], [10, 0.08, 'sine']] },
+  // 鼓组扩展（mode → renderDrum）
+  tom:   { mode: 'tom',   attack: 0.002, tau: 0.14, drop: 1.1, dropTau: 0.06 },
+  clap:  { mode: 'clap',  attack: 0.001, tau: 0.075 },
+  crash: { mode: 'crash', attack: 0.001, tau: 0.30 },
+  rim:   { mode: 'rim',   attack: 0.0005, tau: 0.012 },
+
+  // ── 2026-12-24 扩展 · 第二组（CLI-bridging 会话追加 · 只追加）────────────
+  glass: { attack: 0.002, decay: 0.45, sustain: 0.12, release: 0.42,
+           harmonics: [[1, 1.0, 'sine'], [2.0, 0.24, 'sine'], [3.01, 0.16, 'sine'], [4.7, 0.07, 'sine']] },
+  // 噪声类（renderDrum 的 else 分支：噪声 × 指数衰减；用 tau 调质感）
+  tick:   { mode: 'tick',   attack: 0.0005, tau: 0.008 },
+  shaker: { mode: 'shaker', attack: 0.001, tau: 0.045 },
+
+  // ── 2026-12-24 扩展 · 第三组（并发协议会话追加 · 只追加）──────────────
+  // 音色类型：笛 / 铜管 / 人声 / 竖琴 / 合成主奏 / 牛铃
+  flute: { attack: 0.06, decay: 0.40, sustain: 0.82, release: 0.30,
+           harmonics: [[1, 1.0, 'sine'], [2, 0.16, 'sine'], [3, 0.05, 'sine']] },
+  brass: { attack: 0.05, decay: 0.30, sustain: 0.80, release: 0.22,
+           harmonics: [[1, 1.0, 'saw'], [2, 0.45, 'square'], [3, 0.22, 'saw'], [4, 0.10, 'sine']] },
+  choir: { attack: 0.25, decay: 0.80, sustain: 0.90, release: 0.50,
+           harmonics: [[1, 1.0, 'triangle'], [1.008, 0.5, 'sine'], [2, 0.25, 'sine'], [3, 0.10, 'sine']] },
+  harp:  { attack: 0.002, decay: 0.50, sustain: 0.10, release: 0.40,
+           harmonics: [[1, 1.0, 'triangle'], [2, 0.40, 'sine'], [4, 0.12, 'sine']] },
+  synth: { attack: 0.01, decay: 0.25, sustain: 0.60, release: 0.18,
+           harmonics: [[1, 1.0, 'saw'], [2, 0.30, 'square'], [3, 0.12, 'triangle']] },
+  cowbell: { mode: 'cowbell', attack: 0.001, tau: 0.10 },
+
+  // ── 2026-12-24 扩展 · 第三组（CLI-bridging 会话追加 · 只追加）────────────
+  // 音色类型：电钢琴（键）· 颤音琴（音条）· 拨弦低音（低音拨弦）· 木块（打击音高）
+  epiano:    { attack: 0.003, decay: 0.55, sustain: 0.22, release: 0.22,
+               harmonics: [[1, 1.0, 'sine'], [2, 0.32, 'sine'], [3, 0.10, 'sine'], [5, 0.04, 'sine']] },
+  vibes:     { attack: 0.002, decay: 0.75, sustain: 0.08, release: 0.40,
+               harmonics: [[1, 1.0, 'sine'], [4, 0.18, 'sine'], [10, 0.04, 'sine']] },
+  pluckbass: { attack: 0.003, decay: 0.14, sustain: 0.25, release: 0.08,
+               harmonics: [[1, 1.0, 'triangle'], [2, 0.45, 'sine'], [3, 0.12, 'sine']] },
+  block:     { attack: 0.001, decay: 0.06, sustain: 0.0, release: 0.05,
+               harmonics: [[1, 1.0, 'sine'], [2.7, 0.30, 'sine'], [5.1, 0.10, 'sine']] },
+
+  // ── 2026-12-24 扩展 · 第四组（Kotonoha 主片会话追加 · 只追加）──────────
+  // 音色类型：簧管（簧片）· 特雷门（慢拉宽频）· 大太鼓（低沉长余振）
+  reed:     { attack: 0.03, decay: 0.20, sustain: 0.86, release: 0.16,
+              harmonics: [[1, 1.0, 'square'], [2, 0.30, 'saw'], [3, 0.34, 'triangle'], [5, 0.12, 'sine']] },
+  theremin: { attack: 0.30, decay: 0.60, sustain: 0.88, release: 0.45,
+              harmonics: [[1, 1.0, 'sine'], [1.011, 0.42, 'sine'], [2, 0.08, 'sine']] },
+  taiko:    { mode: 'kick', attack: 0.002, tau: 0.34, drop: 3.2, dropTau: 0.045 },
+
+  // ── 2026-12-24 扩展 · 第五组（ACS 会话追加 · 只追加）──────────────
+  // 音色类型：拇指琴 · 击弦 · 风铃 · 提示音 · 弓弦长音 · 低频冲击
+  kalimba:  { attack: 0.002, decay: 0.35, sustain: 0.05, release: 0.20,
+              harmonics: [[1, 1.0, 'sine'], [2, 0.28, 'sine'], [5, 0.12, 'sine'], [8, 0.04, 'sine']] },
+  dulcimer: { attack: 0.002, decay: 0.50, sustain: 0.12, release: 0.30,
+              harmonics: [[1, 1.0, 'triangle'], [2, 0.36, 'sine'], [3, 0.18, 'sine'], [4.2, 0.08, 'sine']] },
+  chime:    { attack: 0.001, decay: 0.70, sustain: 0.03, release: 0.60,
+              harmonics: [[1, 1.0, 'sine'], [2.4, 0.30, 'sine'], [4.9, 0.14, 'sine'], [7.3, 0.06, 'sine']] },
+  ping:     { attack: 0.001, decay: 0.09, sustain: 0.02, release: 0.05,
+              harmonics: [[1, 1.0, 'sine'], [2.01, 0.28, 'sine'], [4, 0.10, 'sine']] },
+  bowed:    { attack: 0.60, decay: 1.40, sustain: 0.90, release: 0.80,
+              harmonics: [[1, 1.0, 'saw'], [1.003, 0.42, 'saw'], [2, 0.20, 'triangle']] },
+  impact:   { mode: 'kick', attack: 0.002, tau: 0.20, drop: 1.6, dropTau: 0.05 },
 };
 
 function oscAt(wave, phase) {
@@ -77,13 +150,20 @@ function renderDrum(buf, sr, voiceName, gain, note) {
     const tt = i / sr;
     const env = Math.exp(-tt / spec.tau) * (tt < spec.attack ? tt / spec.attack : 1);
     let s;
-    if (spec.mode === 'kick') {
+    if (spec.mode === 'kick' || spec.mode === 'tom') {
       phase += (midiToHz(midi) * (1 + spec.drop * Math.exp(-tt / spec.dropTau))) / sr;
       s = Math.sin(2 * Math.PI * phase);
     } else if (spec.mode === 'snare') {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       phase += midiToHz(midi) / sr;
       s = 0.65 * (seed / 2147483648 - 1) + 0.35 * Math.sin(2 * Math.PI * phase);
+    } else if (spec.mode === 'clap') {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const burst = tt < 0.011 ? 1 : tt < 0.022 ? 0.45 : tt < 0.033 ? 0.8 : 1;
+      s = (seed / 2147483648 - 1) * burst;
+    } else if (spec.mode === 'cowbell') {
+      const p1 = tt * 587, p2 = tt * 845;
+      s = (((p1 - Math.floor(p1)) < 0.5 ? 1 : -1) + ((p2 - Math.floor(p2)) < 0.5 ? 1 : -1)) * 0.35;
     } else {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       s = seed / 2147483648 - 1;

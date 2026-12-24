@@ -561,6 +561,7 @@ export function setupTrackPanel({ btn, panel, body, canvas, spacer, meta, closeB
       fCur: cur ? cur.fCur : -1,
       f0: cur ? cur.f0 : -1,
       lineCol: cur ? cur.fCur - cur.f0 : -1,
+      scrollY,
       prog: !!prog,
     }),
   };

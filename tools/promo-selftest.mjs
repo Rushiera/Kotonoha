@@ -151,12 +151,23 @@ try {
     const sb = await page.evaluate(() => window.__preview.tracks.stats());
     check(`${promo.id} · 切回简略（lanes=${sb.lanes}）`, sb.mode === 'brief');
     // 点元素行 → 临时展开该元素详情（单元素 · 无叠层）→ 再点收起
-    const pt3 = await page.evaluate(() => {
+    // 乐器轨多（>20）时第一个元素行会落到可视区外 → 先把 body 滚到那一行（少量乐器轨时不变）
+    const scrollToFirstElem = () => page.evaluate(() => {
+      const st = window.__preview.tracks.stats();
+      const body = document.getElementById('tracksBody');
+      const targetY = 26 + st.inst * 28 + 8 + 10;
+      const maxScroll = Math.max(0, body.scrollHeight - body.clientHeight);
+      body.scrollTop = Math.max(0, Math.min(maxScroll, targetY - 80));
+    });
+    const elemClickPt = () => page.evaluate(() => {
       const st = window.__preview.tracks.stats();
       const r = document.getElementById('tracksCanvas').getBoundingClientRect();
-      const sy = document.getElementById('tracksBody').scrollTop || 0;
+      const sy = st.scrollY || 0;   // = click handler 用的同一值（draw 内部 clamp 后的 scrollY）
       return { x: r.left + 40, y: r.top + (26 + st.inst * 28 + 8 + 10 - sy) };
     });
+    await scrollToFirstElem();
+    await page.waitForTimeout(120);
+    const pt3 = await elemClickPt();
     await page.mouse.click(pt3.x, pt3.y);
     const dt = await page.evaluate(() => {
       const el = document.getElementById('tracksDetail');
@@ -170,13 +181,10 @@ try {
     });
     check(`${promo.id} · 点元素展开详情（${dt.title.slice(0, 26)}）`,
       dt.on && /key: src\/scenes\//.test(dt.meta) && /callsite:/.test(dt.meta) && /override:/.test(dt.meta) && dt.tw > 0 && dt.tdisp !== 'none');
-    await page.mouse.click(pt3.x, pt3.y);
-    const pt3b = await page.evaluate(() => {
-      const st = window.__preview.tracks.stats();
-      const r = document.getElementById('tracksCanvas').getBoundingClientRect();
-      const sy = document.getElementById('tracksBody').scrollTop || 0;
-      return { x: r.left + 40, y: r.top + (26 + st.inst * 28 + 8 + 10 - sy) };
-    });
+    await page.waitForTimeout(120);
+    await scrollToFirstElem();
+    await page.waitForTimeout(120);
+    const pt3b = await elemClickPt();
     await page.mouse.click(pt3b.x, pt3b.y);
     const dt2 = await page.evaluate(() => document.getElementById('tracksDetail').classList.contains('on'));
     check(`${promo.id} · 再点收起详情`, dt2 === false);
