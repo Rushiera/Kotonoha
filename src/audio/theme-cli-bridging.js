@@ -1,10 +1,10 @@
-// src/audio/theme-cli-bridging.js — 「CLI-bridging」宣传片 v5（120 s · 108 BPM · 54 小节）
+// src/audio/theme-cli-bridging.js — 「CLI-bridging」宣传片 v6（120 s · 108 BPM · 54 小节）
 // Em – C – G – D · 声部：pad · bass · pluck · epiano · vibes · lead · glass · kick · hat · shaker · tick · crash
-// 结构跟 v5 幕表走（lvlAt）：
-//   0–3.8 静默（只有 tick）→ 3.8–17.8 铺底 → 17.8–30 渐入（答 · 名）
-//   → 30–51.4 四段链（满）→ 51.4–57.6 断（抽空 · 只留 pad）→ 57.6–62.4 回落
-//   → 62.4–74 验收 + 收链 → 74–101 九件 / 契约 / 门禁（顶）→ 101–108.6 转折（抽空 · 只证形态）
-//   → 108.6–112 消费点真跑 → 112–116.4 落句 → 116.4–120 收
+// 结构跟 v6 幕表走（lvlAt）：
+//   0–2.4 静默（只有 tick）→ 2.4–18.8 铺底 → 18.8–30 渐入（代价 · 答 · 名）
+//   → 30–45.4 四段链（满）→ 45.4–51.4 断（抽空 · 只留 pad）→ 51.4–56 回落
+//   → 56–74 通了 + 收链 → 74–96.8 难在哪 / 五形态 / 现在（顶）→ 96.8–102 转折（抽空）
+//   → 102–106.4 回执 → 106.4–110.4 消费点 → 110.4–115.2 落句 → 115.2–120 收
 // 重摇：node tools/synth.mjs --score src/audio/theme-cli-bridging.js --out promos/cli-bridging/score.wav
 import { note, chord } from '../engine/score.js';
 
@@ -23,17 +23,17 @@ const LEAD_PAT = [[0, 0.9], [1.0, 0.45], [2.0, 0.9], [3.0, 0.6]];
 
 // 幕的能量档：-1 = 抽空（只留 pad）· 0 = 铺底 · 1 = 推进 · 2 = groove · 3 = 满 · 4 = 顶
 function lvlAt(t) {
-  if (t < 3.8) return -1;
-  if (t < 17.8) return 0;
+  if (t < 2.4) return -1;
+  if (t < 18.8) return 0;
   if (t < 30.0) return 1;
-  if (t < 51.4) return 3;
-  if (t < 57.6) return -1;
-  if (t < 62.4) return 0;
+  if (t < 45.4) return 3;
+  if (t < 51.4) return -1;
+  if (t < 56.0) return 0;
   if (t < 74.0) return 2;
-  if (t < 101.0) return 4;
-  if (t < 108.6) return -1;
-  if (t < 112.0) return 2;
-  if (t < 116.4) return 1;
+  if (t < 96.8) return 4;
+  if (t < 102.0) return -1;
+  if (t < 106.4) return 2;
+  if (t < 115.2) return 1;
   return 0;
 }
 
@@ -44,7 +44,7 @@ export function buildTheme(duration = DURATION) {
     const t0 = i * BAR, c = PROG[i % PROG.length];
     const L = lvlAt(t0 + 0.01);
 
-    if (t0 >= 3.8) pad.push(...chord(c.pad, t0, BAR * 0.94, L < 0 ? 0.42 : L >= 3 ? 0.8 : 0.62));
+    if (t0 >= 2.4) pad.push(...chord(c.pad, t0, BAR * 0.94, L < 0 ? 0.42 : L >= 3 ? 0.8 : 0.62));
     if (L >= 2) {
       epiano.push(...chord(c.pad, t0, BEAT * 1.6, 0.5));
       epiano.push(...chord(c.pad, t0 + BEAT * 2, BEAT * 1.2, 0.42));
@@ -59,7 +59,7 @@ export function buildTheme(duration = DURATION) {
       const ts = t0 + k * S16;
       const lv = lvlAt(ts);
       if (lv < 0) {
-        if (ts < 3.8 && k % 8 === 0) tick.push(note('C7', ts, 0.02, 0.22));   // 冷开场的钟摆
+        if (ts < 2.4 && k % 8 === 0) tick.push(note('C7', ts, 0.02, 0.22));   // 冷开场的钟摆
         continue;
       }
       if (lv === 0 ? (k % 4 === 0) : (k % 2 === 0 || lv >= 2)) {
@@ -77,10 +77,10 @@ export function buildTheme(duration = DURATION) {
     }
   }
   // 幕界：crash 标转场
-  for (const ct of [30, 51.4, 74, 101, 108.6, 112]) crash.push([ct, 0.5, 60, 0.42]);
+  for (const ct of [30, 45.4, 74, 96.8, 102, 110.4]) crash.push([ct, 0.5, 60, 0.42]);
 
   return {
-    title: 'kotonoha-cli-bridging-v5', bpm: BPM, beatsPerBar: BEATS, duration, sampleRate: 44100, peak: 0.42,
+    title: 'kotonoha-cli-bridging-v6', bpm: BPM, beatsPerBar: BEATS, duration, sampleRate: 44100, peak: 0.42,
     tracks: [
       { voice: 'pad', gain: 0.16, notes: pad },
       { voice: 'bass', gain: 0.28, notes: bassT },
