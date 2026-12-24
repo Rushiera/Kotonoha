@@ -1,10 +1,8 @@
 [
-  { "n": 1, "name": "黑盒", "start": 0, "end": 6 },
-  { "n": 2, "name": "四段", "start": 6, "end": 14 },
-  { "n": 3, "name": "九件", "start": 14, "end": 23 },
-  { "n": 4, "name": "契约与门禁", "start": 23, "end": 32 },
-  { "n": 5, "name": "模板", "start": 32, "end": 39 },
-  { "n": 6, "name": "纪律", "start": 39, "end": 45 },
-  { "n": 7, "name": "ACS Break", "start": 45, "end": 50 },
-  { "n": 8, "name": "收", "start": 50, "end": 54 }
+  { "n": 1, "name": "病", "start": 0, "end": 16.6 },
+  { "n": 2, "name": "四道防线", "start": 16.6, "end": 33.4 },
+  { "n": 3, "name": "一条链", "start": 33.4, "end": 58.2 },
+  { "n": 4, "name": "对账", "start": 58.2, "end": 87.8 },
+  { "n": 5, "name": "规模", "start": 87.8, "end": 106.7 },
+  { "n": 6, "name": "边界与落", "start": 106.7, "end": 120 }
 ]
