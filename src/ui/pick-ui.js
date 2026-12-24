@@ -21,6 +21,7 @@ export function setupPickUi({ canvas, stage, host, W = 1920, H = 1080, getT, red
   tools.style.cssText = 'margin-top:6px;display:flex;gap:8px;align-items:center;';
   const btn = document.createElement('button');
   btn.textContent = '导出 pick-overrides.json';
+  btn.style.display = 'none';   // 默认隐藏：有 override（微调过）才出现
   btn.onclick = () => {
     const blob = new Blob([JSON.stringify(Pick.exportOverrides(), null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -39,7 +40,11 @@ export function setupPickUi({ canvas, stage, host, W = 1920, H = 1080, getT, red
     try { return JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch { return null; }
   })();
   if (lsObj) Pick.importOverrides(lsObj);
-  const showCount = () => { count.textContent = `overrides: ${Pick.overrides.size}`; };
+  const showCount = () => {
+    const n = Pick.overrides.size;
+    count.textContent = `overrides: ${n}`;
+    btn.style.display = n > 0 ? '' : 'none';
+  };
   showCount();
   fetch('./pick-overrides.json')
     .then((r) => (r.ok ? r.json() : null))

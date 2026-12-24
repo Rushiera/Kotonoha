@@ -63,6 +63,37 @@ try {
     check(`${promo.id} · 导出按钮 + 分段导航（${r.segs} 段）`, r.hasExportBtn && r.segs > 0);
     const st = await page.evaluate(async () => (await fetch('/api/export/status?promo=' + encodeURIComponent(window.__preview.promo))).json());
     check(`${promo.id} · /api/export/status 可达`, st && st.ok === true);
+    if (promo.id === (reg.default || 'kotonoha')) {
+      // pick 导出按钮：默认隐藏（0 条 override）→ 微调后出现
+      const hidden0 = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('pick-overrides.json'));
+        return !!b && b.style.display === 'none';
+      });
+      check('pick-overrides 导出按钮默认隐藏（0 条 override）', hidden0);
+      await page.evaluate(() => window.__preview.setT(1));
+      const pt = await page.evaluate(() => {
+        const P = window.__pick, cv = document.getElementById('view');
+        const rec = P.records.find((r) => r.op === 'text' && r.text && r.box);
+        if (!rec) return null;
+        const r = cv.getBoundingClientRect();
+        return {
+          x: r.left + ((rec.box[0] + rec.box[2]) / 2 / 1920) * r.width,
+          y: r.top + ((rec.box[1] + rec.box[3]) / 2 / 1080) * r.height,
+        };
+      });
+      if (!pt) check('pick 微调 → 按钮出现', false, 'no text record at t=1');
+      else {
+        await page.mouse.click(pt.x, pt.y);
+        await page.keyboard.down('Alt');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.up('Alt');
+        const shown = await page.evaluate(() => {
+          const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('pick-overrides.json'));
+          return { vis: !!b && b.style.display !== 'none', n: window.__pick.overrides.size };
+        });
+        check('pick 微调 → 按钮出现', shown.vis && shown.n > 0, `overrides=${shown.n}`);
+      }
+    }
     check(`${promo.id} · 无页面错误`, errors.length === 0, errors.join(' | '));
     await page.close();
   }
