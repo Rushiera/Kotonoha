@@ -155,3 +155,170 @@ export const INDEX_NOW = { total: 48, passed: 41, at: '2026-12-24 18:18' };
 
 // ── 收尾回望 ──
 export const RECAP = ['四页签', '工作页 · 项目区', '运行页 · 挂载', '项目页 · 两套卡面', '出方向 · 整理卡', '拍板写回', '四区推荐序', '画架构图', '项目星图', '见证者 · 11 能力', '实体条 · 六档', '收敛'];
+
+// ══════════════════════════════════════════════════════════════════
+// v4 · 真实面板视觉 + 真实读数（2026-12-24 读码 / 实测 · 出处见 panelkit.js 头）
+// ══════════════════════════════════════════════════════════════════
+
+// :root 变量（index.html L8-13）
+export const STYLE = {
+  bg: '#0f1115', panel: '#161a21', panel2: '#1b2028', line: '#242a34',
+  txt: '#d8dee9', dim: '#8b95a5', accent: '#4f9cf9',
+  ok: '#4cba7c', warn: '#e0b355', err: '#e0605e', idle: '#5c6675',
+  gold: '#e8b93e', cyan: '#56c8e8',
+};
+
+// 四区推荐序（state/flow/order.json · 2026-12-22 08:31 实读）——[pid, heat, recent50]
+export const RANK = {
+  totals: { projects: 48, scored: 42, focus: 0, todo: 10, quiet: 33, archive: 5, anomalies: 81 },
+  focus: [],
+  todo: [
+    ['Kotonoha', 40.3, 12], ['CloudDrive2', 34.7, 1], ['Mau', 30.1, 14], ['FileClean', 18.9, 4],
+    ['Livo', 15, 3], ['ClashVerge', 13.1, 1], ['uncensored', 13.1, 0], ['EndfieldKatsu', 10.9, 0],
+    ['KkFetch', 9.3, 2], ['ThrottleStop', 9.2, 1],
+  ],
+  quiet: [
+    ['azupro', 37.8, 10], ['OfflineNovel', 10, 0], ['Hime', 9.3, 0], ['CGSS-DMM', 8.3, 0],
+    ['协商知识库', 8, 0], ['SCSPLauncher', 8, 0], ['Cosmoteer', 8, 0], ['StarlitSeason', 8, 0],
+    ['BOSS直聘', 8, 0], ['Gakumas', 8, 0], ['TradingView', 8, 0], ['EidolonCGSS', 8, 0],
+    ['CharForge', 7.9, 2], ['CLI-bridging', 5, 0], ['并发协议', 4.9, 0], ['Akasha', 4, 0],
+    ['ComfyDock', 2.3, 0], ['ApiSiteAnalyzer', 1.9, 0], ['ACS', 1.9, 0], ['QQBotB', 1.8, 0],
+    ['REA', 1.8, 0], ['IDA', 1.8, 0], ['KKManager', 1.7, 0], ['sc2api-listen', 1.7, 0],
+    ['Vault', 1.7, 0], ['rs_jxl', 1.7, 0], ['LosslessScaling', 1.7, 0], ['CGSE_CORE', 1.7, 0],
+    ['sms-szfang', 1.7, 0], ['Xmap', 1.7, 0], ['CobaltStrike', 1.7, 0], ['ECC', 1.7, 0],
+    ['领航员', 0, 0],
+  ],
+  archive: [
+    ['TsuruPeta', 8, 0], ['FileSync', 1.7, 0], ['MOSSCatalog', 1.7, 0], ['SC2Replay', 1.7, 0], ['CatGame', 8, 0],
+  ],
+};
+
+// 工作页分类块（state/flow/projects-meta.json · 2026-12-03 · 47 键 + 1 无 kind = 48 张索引卡）
+export const WORK_GROUPS = [
+  ['底层', ['ACS', 'Akasha', 'ApiSiteAnalyzer', 'Mau', '并发协议']],
+  ['工具·通用', ['ClashVerge', 'FileClean', 'FileSync', 'LosslessScaling', 'QQBotB', 'Vault']],
+  ['工具·编辑', ['CGSE_CORE', 'CharForge', 'ComfyDock', 'Livo', 'MOSSCatalog', 'rs_jxl']],
+  ['工具·KK', ['KKManager', 'KkFetch']],
+  ['工具·取证', ['CobaltStrike', 'ECC', 'IDA', 'Xmap', 'REA', 'SC2Replay', 'ThrottleStop', 'CLI-bridging', 'Cli-hs2', 'Cli-kk', 'Cli-starlit', 'sc2api-listen', 'sms-szfang']],
+  ['应用', ['azupro', 'BOSS直聘', 'CGSS-DMM', 'CatGame', 'CloudDrive2', 'Cosmoteer', 'EidolonCGSS', 'Gakumas', 'Hime', 'OfflineNovel', 'SCSPLauncher', 'StarlitSeason', 'TradingView', 'TsuruPeta', '协商知识库']],
+  ['未分类', ['uncensored']],
+];
+
+// 运行页 · 应用（GET /api/apps 2026-12-24 23:33 实读 · 20 条）——[group, name, port, state, auto]
+export const APPS2 = [
+  ['宿主', 'Mau', 8080, 'online', true],
+  ['工具链', 'ComfyDock', 8971, 'online', true],
+  ['工具链', 'ApiSiteAnalyzer', 18100, 'online', true],
+  ['工具链', 'A.C.S.', 18590, 'online', true],
+  ['工具链', 'ClashVerge', 0, 'online', true],
+  ['工具链', '领航员', 8790, 'offline', false],
+  ['项目工具', 'KK Fetch', 8765, 'online', false],
+  ['项目工具', 'KK Manager', 8539, 'online', false],
+  ['项目工具', 'KK Clean', 18630, 'online', false],
+  ['项目工具', 'OfflineNovel', 62022, 'offline', false],
+  ['游戏工具', 'LosslessScaling', 0, 'offline', false],
+  ['游戏工具', 'StarlitSeason', 0, 'offline', false],
+  ['游戏工具', 'CGSS', 0, 'offline', false],
+  ['游戏工具', '学マス', 0, 'offline', false],
+  ['游戏工具', 'Song for Prism', 0, 'offline', false],
+  ['QQ', 'QQ mod-B', 9222, 'offline', false],
+  ['知识库', '协商知识库', 8788, 'offline', false],
+  ['目录', 'CCBP', 0, 'unknown', false],
+  ['目录', 'Maudata', 0, 'unknown', false],
+  ['目录', 'WorkSpace', 0, 'unknown', false],
+];
+
+// 常驻实体猫（GET :8080/api/v1/cats 2026-12-24 23:33 实读 · 26 只取 14）——[name, state, tag]
+export const CATS = [
+  ['majordomo', 'busy', '16 次调用'],
+  ['Kotonoha上工-11', 'busy', '85 次调用'],
+  ['Kotonoha上工-15', 'busy', '21 次调用'],
+  ['Kotonoha上工-10', 'news', '有回复'],
+  ['Kotonoha上工-13', 'news', '有回复'],
+  ['R喵7', 'stalled', '异常'],
+  ['R喵4', 'stalled', '异常'],
+  ['CLI-bridging上工-25', 'news', '有回复'],
+  ['R喵喵', 'idle', '空闲'],
+  ['R喵喵喵', 'idle', '空闲'],
+  ['Akasha', 'idle', '空闲'],
+  ['R喵', 'idle', '空闲'],
+  ['R喵8', 'idle', '空闲'],
+  ['CharForge上工-24', 'idle', '空闲'],
+];
+
+// 工作页 · 行首挂载应用（state/knobs/app-mounts.json + /api/apps mounts 实读）
+export const MOUNTS = {
+  ACS: ['A.C.S.', 18590, 'online'],
+  ClashVerge: ['ClashVerge', 0, 'online'],
+  ComfyDock: ['ComfyDock', 8971, 'online'],
+  Mau: ['Mau', 8080, 'online'],
+  KkFetch: ['KK Fetch', 8765, 'online'],
+  KKManager: ['KK Manager', 8539, 'online'],
+  ApiSiteAnalyzer: ['ApiSiteAnalyzer', 18100, 'online'],
+  OfflineNovel: ['OfflineNovel', 62022, 'offline'],
+  SCSPLauncher: ['Song for Prism', 0, 'offline'],
+};
+
+// 工作页 · 行内活实体（cat 名 + state）——真名取自 cats 快照
+export const LIVE = {
+  Kotonoha: [['Kotonoha上工-11', 'busy', '85 次调用']],
+  CharForge: [['CharForge上工-24', 'idle', '空闲']],
+  'CLI-bridging': [['CLI-bridging上工-25', 'news', '有回复']],
+  azupro: [['azupro上工-19', 'idle', '空闲']],
+  ClashVerge: [['ClashVerge上工-13', 'news', '有回复']],
+};
+
+// 项目卡（state/projects/*.json 实读 · index.json 2026-12-24 18:18）
+export const CARD_KOTONOHA = {
+  pid: 'Kotonoha', pk: '', title: '自研 · 代码出 MV', ver: 'v2.70', st: ['未委托', 'st-undel'],
+  zone: '#1 待办', bad: false,
+  rows: [
+    { cls: 'wvrow', grp: '整理', desc: '已整理 · 2 分钟前', tg: '2 分钟前' },
+    { cls: 'wvman', grp: '手工', desc: '开工Kotonoha', tg: '投递' },
+    { cls: 'wvit', grp: '开工', desc: '宣传片 v2.3（v2.54）她过稿', tg: '2 决策' },
+    { cls: 'wvdec rec', grp: '决策', desc: '交付形态：只交 preview / 全片导出', tg: '推荐' },
+    { cls: 'wvit', grp: '开工', desc: '三支项目宣传片（并发协议 / ACS / CLI-bridging）她过稿', tg: '1 决策' },
+    { cls: 'wvdec', grp: '决策', desc: '并发协议片：面板主线 12 段', tg: '推荐' },
+    { cls: 'wvstat', grp: '实测', desc: 'check 三档 0 notes · promo-selftest 17/17', tg: '' },
+    { cls: 'wvval', grp: '验证', desc: '实测每条路线的可行性 · 按数据重排推荐', tg: '' },
+  ],
+  badges: [['条目 2', 'todo'], ['🟡 0', 'part'], ['🔵 0', 'none'], ['异常 1', 'anom']],
+};
+
+export const CARD_PROTOCOL = {
+  pid: '并发协议', pk: '底层', pkCls: 'pk-base', title: '跨项目并发调度 + 项目档案索引平台（工具层）',
+  ver: 'v0.377', st: ['未委托', 'st-undel'], zone: '#25 沉寂', bad: false,
+  rows: [
+    { cls: 'wvrow', grp: '整理', desc: '未整理 · 点整行开始', tg: '' },
+    { cls: 'wvman', grp: '手工', desc: '开工并发协议', tg: '投递' },
+    { cls: 'wvrep', grp: '报告', desc: '报告 · 6 段（只读）', tg: '' },
+  ],
+  badges: [['条目 50', 'todo'], ['🟡 2', 'part'], ['🔵 1', 'none'], ['异常 1', 'anom']],
+};
+
+export const CARD_MAU = {
+  pid: 'Mau', pk: '底层', pkCls: 'pk-base', title: '唯一正用仓库——Go CAT5 主仓', ver: '0.36.9',
+  st: ['未委托', 'st-undel'], zone: '#3 待办', bad: false,
+  rows: [
+    { cls: 'wvrow', grp: '整理', desc: '已整理 · 1 小时前', tg: '1 小时前' },
+    { cls: 'wvman', grp: '手工', desc: '开工Mau', tg: '投递' },
+    { cls: 'wvit', grp: '开工', desc: '工具面 / 会话 / 部署 / 重启', tg: '3 决策' },
+  ],
+  badges: [['条目 36', 'todo'], ['🟡 1', 'part'], ['🔵 0', 'none'], ['异常 0', 'anom']],
+};
+
+// 按 todo 卡面（Kotonoha · todo.md 逐条）
+export const TODO_ROWS = [
+  ['未分组', '宣传片 v2.3（v2.54）她过稿', '#1'],
+  ['未分组', '三支项目宣传片（并发协议 / ACS / CLI-bridging）她过稿', '#2'],
+];
+
+// 项目菜单（openProjectMenu · index.html L5372）· 工作页行菜单（upMenu · L6102）
+export const PROJ_MENU = ['登记整理（整理轮）', '手工投递', null, '打开仓库页', '打开架构图', null, '复制项目名'];
+export const UP_MENU = ['上工（跟随全局挡位）', '上工 · high', '上工 · max', null, '打开项目卡（项目页）', '打开仓库页', '登记整理轮', null, '复制项目名'];
+
+// 猫菜单（cmenu · 实体条右键）
+export const CAT_MENU2 = ['新会话', '暂停', '继续', '前文整理（代读后重开）', '前文整理（自己整理）', '交接收工', null, '复制猫名', '复制端口', '新标签打开'];
+
+// 挂载选择框（am-card）——项目行
+export const MOUNT_PROJ = ['ACS', 'ClashVerge', 'ComfyDock', 'Kotonoha', 'Mau', '并发协议', 'CLI-bridging'];

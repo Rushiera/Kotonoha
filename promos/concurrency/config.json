@@ -2,14 +2,14 @@
   "canvas": { "width": 1920, "height": 1080, "fps": 30 },
   "preview": { "width": 960, "height": 540 },
   "scene": "concurrency",
-  "timeline": { "duration": 60 },
+  "timeline": { "duration": 120 },
   "palette": {
-    "ground": "#14110d",
-    "ink": "#f4efe5",
-    "accent": "#ff5b2e"
+    "ground": "#0f1115",
+    "ink": "#d8dee9",
+    "accent": "#4f9cf9"
   },
   "fonts": {
-    "sans": "\"Segoe UI\", system-ui, sans-serif"
+    "sans": "\"Cascadia Mono\", \"Consolas\", \"Microsoft YaHei UI\", monospace"
   },
   "assets": {},
   "audio": { "file": "./promos/concurrency/score.wav", "start": 0 },
