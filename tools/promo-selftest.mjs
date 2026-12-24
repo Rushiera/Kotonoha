@@ -104,11 +104,15 @@ try {
     await page.click('#tracksBtn');
     await page.waitForFunction(() => document.getElementById('tracksPanel').classList.contains('open')
       && /帧 \d+/.test(document.getElementById('tracksMeta').textContent), null, { timeout: 8000 });
+    await page.waitForFunction(() => window.__preview.tracks && window.__preview.tracks.stats().inst > 0, null, { timeout: 8000 }).catch(() => {});
     const trk1 = await page.evaluate(() => {
       const c = document.getElementById('tracksCanvas');
-      return { w: c.width, h: c.height, meta: document.getElementById('tracksMeta').textContent };
+      const pc = document.getElementById('tracksProg');
+      const st = window.__preview.tracks.stats();
+      return { w: c.width, h: c.height, meta: document.getElementById('tracksMeta').textContent, inst: st.inst, pw: pc.width, ph: pc.height };
     });
     check(`${promo.id} · 音画轨道侧栏（${trk1.meta}）`, trk1.h > 60 && trk1.w > 300 && /-\d+ \/ \+\d+/.test(trk1.meta));
+    check(`${promo.id} · 乐器轨 ${trk1.inst} 条（乐谱·非wav）+ 顶部进度条`, trk1.inst >= 4 && trk1.pw > 200 && trk1.ph > 0);
     const before = await page.evaluate(() => +document.getElementById('tc').textContent);
     const pt2 = await page.evaluate(() => {
       const r = document.getElementById('tracksCanvas').getBoundingClientRect();
@@ -118,6 +122,15 @@ try {
     await page.waitForTimeout(650);
     const after = await page.evaluate(() => +document.getElementById('tc').textContent);
     check(`${promo.id} · 点轨道跳帧（${before.toFixed(2)} → ${after.toFixed(2)}）`, Math.abs(after - before) > 0.5);
+    const pp = await page.evaluate(() => {
+      const r = document.getElementById('tracksProg').getBoundingClientRect();
+      return { x: r.left + 6 + (r.width - 12) * 0.8, y: r.top + 12 };
+    });
+    await page.mouse.click(pp.x, pp.y);
+    await page.waitForTimeout(250);
+    const tProg = await page.evaluate(() => +document.getElementById('tc').textContent);
+    const dur = await page.evaluate(() => window.__preview.duration);
+    check(`${promo.id} · 进度条点 80% 跳帧（t=${tProg.toFixed(2)} / ${dur}s）`, Math.abs(tProg - dur * 0.8) < dur * 0.08);
     await page.click('#tracksClose');
     const closed = await page.evaluate(() => !document.getElementById('tracksPanel').classList.contains('open'));
     check(`${promo.id} · 侧栏可关闭`, closed);

@@ -8,6 +8,7 @@
       "config": "config.json",
       "segments": "assets/data/segments.json",
       "captions": "assets/data/captions.json",
+      "score": "src/audio/theme.js",
       "out": "out/promo.mp4",
       "log": "out/promo-export.log"
     },
@@ -17,6 +18,7 @@
       "title": "并发协议 宣传片",
       "config": "promos/concurrency/config.json",
       "segments": "promos/concurrency/segments.json",
+      "score": "src/audio/theme-concurrency.js",
       "out": "out/concurrency.mp4",
       "log": "out/concurrency-export.log"
     },
@@ -26,6 +28,7 @@
       "title": "ACS 宣传片",
       "config": "promos/acs/config.json",
       "segments": "promos/acs/segments.json",
+      "score": "src/audio/theme-acs.js",
       "out": "out/acs.mp4",
       "log": "out/acs-export.log"
     },
@@ -35,6 +38,7 @@
       "title": "CLI-bridging 宣传片",
       "config": "promos/cli-bridging/config.json",
       "segments": "promos/cli-bridging/segments.json",
+      "score": "src/audio/theme-cli-bridging.js",
       "out": "out/cli-bridging.mp4",
       "log": "out/cli-bridging-export.log"
     }

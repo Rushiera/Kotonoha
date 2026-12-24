@@ -1,12 +1,13 @@
 // src/audio/theme.js — Kotonoha 主题曲（「Majordomo 自述」版 · 代码即乐谱）
 // 72 BPM · 4/4（小节 3.333 s）· 8 小节循环：Am F C G | Am F Dm E · peak 0.42
-// 声部：pad / bass / pluck / bell / hat（轻）· duration 取自 config.timeline.duration
-// 改完重摇：node tools/synth.mjs          （默认读本文件 → assets/score.wav）
-import { readFileSync } from 'node:fs';
+// 声部：pad / bass / pluck / bell / hat（轻）· 默认 duration 120（config.json timeline.duration）
+// 改完重摇：node tools/synth.mjs --out assets/promo-score.wav（--score 缺省读本文件）
+// 浏览器也直接 import 本模块（无 node:fs 依赖）：preview「音画轨道」用 buildTheme(duration) 取每乐器音符。
 import { note, chord } from '../engine/score.js';
 
 const BPM = 72, BEATS = 4;
 const BEAT = 60 / BPM, BAR = BEAT * BEATS;      // 0.8333 s / 3.3333 s
+const DURATION = 120;
 
 const PROG = [
   { pad: ['A3', 'C4', 'E4', 'A4'], bass: 'A2', tones: ['A4', 'C5', 'E5', 'A5'] },   // Am
@@ -21,7 +22,7 @@ const PROG = [
 const MEL = [1, 2, 3, 2];       // 每拍一音（0 根 / 1 三 / 2 五 / 3 高八）
 
 /** 按 duration（秒）铺 bars 个小节 → score 对象（synth 契约） */
-export function buildTheme(duration) {
+export function buildTheme(duration = DURATION) {
   const bars = Math.max(1, Math.ceil(duration / BAR));
   const pad = [], bass = [], pluck = [], bell = [], hat = [];
   for (let i = 0; i < bars; i++) {
@@ -44,11 +45,4 @@ export function buildTheme(duration) {
   };
 }
 
-function durationFromConfig() {
-  try {
-    const cfg = JSON.parse(readFileSync(new URL('../../config.json', import.meta.url), 'utf8'));
-    return Number(cfg?.timeline?.duration) || 368;
-  } catch { return 368; }
-}
-
-export default buildTheme(durationFromConfig());
+export default buildTheme(DURATION);

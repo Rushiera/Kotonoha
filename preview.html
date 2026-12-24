@@ -31,6 +31,8 @@
   #tracksPanel { position: fixed; top: 0; right: 0; bottom: 0; width: 600px; max-width: 92vw; background: #0c0c0e; border-left: 1px solid #2a2a2c; z-index: 60; display: none; flex-direction: column; box-shadow: -12px 0 30px rgba(0,0,0,.5); }
   #tracksPanel.open { display: flex; }
   #tracksHead { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #222; font: 13px/1.3 system-ui, sans-serif; color: #bbb; }
+  #tracksTop { padding: 4px 10px 2px; border-bottom: 1px solid #1c1c1f; flex: none; }
+  #tracksProg { display: block; width: 100%; height: 24px; cursor: pointer; }
   #tracksTitle { color: #eee; font-weight: 600; white-space: nowrap; }
   #tracksMeta { color: #7d8b99; font: 11px Consolas, monospace; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #tracksClose { background: #1e1e1e; color: #bbb; border: 1px solid #333; border-radius: 4px; padding: 2px 8px; cursor: pointer; }
@@ -64,6 +66,7 @@
     <span id="tracksMeta"></span>
     <button id="tracksClose" title="关闭">×</button>
   </div>
+  <div id="tracksTop"><canvas id="tracksProg" title="整片进度 · 点击 / 拖动跳帧"></canvas></div>
   <div id="tracksBody"><canvas id="tracksCanvas"></canvas></div>
 </div>
 <script type="module">
@@ -239,11 +242,13 @@ if (isExport) {
     canvas: document.getElementById('tracksCanvas'),
     meta: document.getElementById('tracksMeta'),
     closeBtn: document.getElementById('tracksClose'),
+    top: document.getElementById('tracksTop'),
+    prog: document.getElementById('tracksProg'),
     film, pick: Pick,
     getT: () => t,
     seek: (tt) => { stop(); setT(tt); syncAudio(); },
     isPlaying: () => playing,
-    audioUrl: audio ? audio.src : null,
+    scoreUrl: promo.score || '',
   });
   window.__preview.tracks = tracksUi;
 
