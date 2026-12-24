@@ -1,9 +1,10 @@
-// src/scenes/cli-bridging/index.js — 「CLI-bridging」宣传片 v5（120 s · 26 镜 · 4 幕 · 30 fps）
+// src/scenes/cli-bridging/index.js — 「CLI-bridging」宣传片 v5.1（120 s · 25 镜 · 4 幕 · 30 fps）
 // 故事（一个视角 · 一条命令的旅程）：它就在屏幕上 → agent 碰不到 → 那就给它一条命令 →
-//   四段真跑一次（中途真断一次 ERR|NOT_RUNNING / exit 3）→ 不止一条（九件 · 契约 31 · 门禁 260）→
-//   门禁只证形态（读源码字符串，注释里写了也算过）→ 业务在消费点真跑 → 落。
-// 连续性：全片一块 grid 底（d 不变，不换 pack）· 幕 2 四段链位不动 · 每镜 1–2 行字 · 镜均 4.6 s
-// 事实来源：ccbp:templates/skill package/CLI-bridging.md · ccbp:L3/CLI-bridging/{G-假信号与坑,B-门禁与对账}.md
+//   四段真跑一次（中途真断一次 ERR|NOT_RUNNING / exit 3）→ 不止一个对象（九个对象 · 五种形态 · 同一套四段）→
+//   新对象照模板填 → 跑得通不等于做对（退出码四态 + 一行回执）→ 消费点真跑 → 落。
+// 幕 3 不写产品名：只写五种「形态」（静态文件 / 进程内插件 / 内存·管道 / 窗口 / 外部接口）+ 各自特点（脱敏 · 留更新空间）
+// 连续性：全片一块 grid 底（d 不变，不换 pack）· 幕 2 四段链位不动 · 每镜 1–2 行字 · 字 ≥36px · 镜均 4.8 s
+// 事实来源：ccbp:templates/skill package/CLI-bridging.md · ccbp:L3/CLI-bridging/G-假信号与坑.md
 //           · workspace:tools/work/cli-bridging/products/hs2cli/{game,live}.go · templates/bridgecli/main.go
 // 功能演示 = 纯模拟：读源码后把真实命令面 / 回执形状写成 DEMO 数据（agent 可读 · 可复用）。
 import { K, makeSeg, hero, text, rect, dot, rawText, MONO, corners, cursor } from '../shared.js';
@@ -11,13 +12,13 @@ import { K, makeSeg, hero, text, rect, dot, rawText, MONO, corners, cursor } fro
 export const SEGMENTS = [
   { id: 's1', n: 1, name: '它在屏幕上', start: 0, end: 30 },
   { id: 's2', n: 2, name: '四段', start: 30, end: 74 },
-  { id: 's3', n: 3, name: '九件与门禁', start: 74, end: 112 },
+  { id: 's3', n: 3, name: '五种形态', start: 74, end: 112 },
   { id: 's4', n: 4, name: '落', start: 112, end: 120 },
 ];
 
 const NAME = 'CLI-bridging';
 const { clamp, easeOutCubic, alpha } = K;
-const RED = '#ff6a3d';   // 叙事状态色：断 / 假 —— 只用在「叫不通」与「注释里写了也算过」两处
+const RED = '#ff6a3d';   // 叙事状态色：断 / 失败 —— 只用在「叫不通（fail）」与「exit 3 链路失败（codes）」两处
 const STAGES = ['发现', '观测', '动作', '验收'];
 
 // ── 全片同一块底（d 不变 → 镜间切过去不跳）───────────────────────────
@@ -225,40 +226,55 @@ function buildS2(env, t0 = 30) {
   ]);
 }
 
-// ── 幕 3 · 九件与门禁（74–112）─────────────────────────────────────
+// ── 幕 3 · 五种形态（74–112）────────────────────────────────────────
 function buildS3(env, t0 = 74) {
   const { cfg, W, H } = env, p = cfg.palette;
-  const NODES = [
-    { d: 0, t: 'products/  ·  9' },
-    { d: 1, t: 'kkcli      KK 静态资产 + 运行态面板' },
-    { d: 1, t: 'hs2cli     HS2 静态资产 + live 运行态' },
-    { d: 1, t: 'starlitcli StarlitSeason 运行态' },
-    { d: 1, t: 'cgsscli    CGSS 共享内存通道' },
-    { d: 1, t: 'blendercli Blender 常驻场景' },
-    { d: 1, t: 'ecloudcli  天翼云盘' },
-    { d: 1, t: 'fiddlercli Fiddler 抓包' },
-    { d: 1, t: 'unitycli   Unity 5.6 工程构建' },
-    { d: 1, t: 'azurprocli Azur Promilia 登录界面' },
+  const SHAPES = [
+    ['静态文件', '读文件 · 解析', '不用它开着 · 只读原件'],
+    ['进程内插件', '插件 + 本机 HTTP', '要先把插件放进去 · 要它在线'],
+    ['内存 / 管道', '共享内存 · 命名管道', '最快 · 只在它活着的时候'],
+    ['窗口', '枚举窗口 · 截屏 · 合成输入', '不靠接口 · 最通用，也最脆'],
+    ['外部接口', 'HTTPS · 命令行', '有接口就用 · 没有才造'],
   ];
   return makeSeg(env, t0, 's3', NAME, [
-    { id: 'nine', dt: 3.6, draw(ctx, lt, gt) {
+    { id: 'nine', dt: 3.8, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
-      hero(ctx, env, '九个对象，同一个形。', lt, 3.6, { y: 470, size: 88 });
-      cap(ctx, env, '九件独立二进制，不互相调用。', lt, 3.6, { y: 610, size: 44, weight: 600 });
+      hero(ctx, env, '九个对象，五种形态。', lt, 3.8, { y: 470, size: 88 });
+      cap(ctx, env, '同一套四段，换着接。', lt, 3.8, { y: 610, size: 44, weight: 600 });
     } },
-    { id: 'names', dt: 4.4, draw(ctx, lt, gt) {
+    { id: 'shapes', dt: 8.8, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
-      K.pack('tree', ctx, lt, { W, H, cfg }, { x: 0.5, y: 0.52, size: 38, nodes: NODES, t0: 0.15, dur: 1.8 });
+      K.textFade(ctx, '接法不同 —— 五种形态', W / 2, 196, lt, 0.15, 8.6, { fonts: cfg.fonts, size: 46, weight: 700, color: alpha(p.ink, 0.85), dIn: 0.3, dOut: 0.6 });
+      K.textFade(ctx, '形态', 260, 296, lt, 0.3, 8.6, { fonts: cfg.fonts, size: 36, weight: 600, color: alpha(p.ink, 0.5), align: 'left', dIn: 0.3, dOut: 0.6 });
+      K.textFade(ctx, '怎么接', 640, 296, lt, 0.3, 8.6, { fonts: cfg.fonts, size: 36, weight: 600, color: alpha(p.ink, 0.5), align: 'left', dIn: 0.3, dOut: 0.6 });
+      K.textFade(ctx, '特点', 1200, 296, lt, 0.3, 8.6, { fonts: cfg.fonts, size: 36, weight: 600, color: alpha(p.ink, 0.5), align: 'left', dIn: 0.3, dOut: 0.6 });
+      SHAPES.forEach(([name, how, trait], i) => {
+        const y = 392 + i * 118;
+        const tIn = 0.5 + i * 0.35;
+        K.textFade(ctx, name, 260, y, lt, tIn, 8.6, { fonts: cfg.fonts, size: 46, weight: 700, color: p.accent, align: 'left', dIn: 0.3, dOut: 0.6 });
+        K.textFade(ctx, how, 640, y, lt, tIn, 8.6, { fonts: cfg.fonts, size: 38, weight: 600, color: alpha(p.ink, 0.92), align: 'left', dIn: 0.3, dOut: 0.6 });
+        K.textFade(ctx, trait, 1200, y, lt, tIn, 8.6, { fonts: cfg.fonts, size: 36, weight: 600, color: alpha(p.ink, 0.78), align: 'left', dIn: 0.3, dOut: 0.6 });
+        rect(ctx, 260, y + 32, 1400, 1.5, { fill: alpha(p.ink, 0.12) });
+      });
+    } },
+    { id: 'same', dt: 4.0, draw(ctx, lt, gt) {
+      stage(ctx, gt, env);
+      hero(ctx, env, '形态不同，四段不变。', lt, 4.0, { y: 470, size: 88 });
+      cap(ctx, env, '它是谁 · 它在哪一帧 · 做 · 验。', lt, 4.0, { y: 610, size: 46, weight: 600 });
     } },
     { id: 'template', dt: 4.6, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
       cap(ctx, env, 'templates/bridgecli', lt, 4.6, { y: 360, size: 76, weight: 700, fonts: MONO });
-      cap(ctx, env, '复制 → 改名 → 填四段 → 过门禁', lt, 4.6, { y: 510, size: 48, weight: 600 });
+      cap(ctx, env, '复制 → 改名 → 填四段 → 跑一遍', lt, 4.6, { y: 510, size: 48, weight: 600 });
       rawText(ctx, 'go build .  →  单二进制 · 零依赖', W / 2, 600, { fonts: MONO, size: 36, weight: 600, color: alpha(p.accent, 0.85) });
     } },
-    { id: 'codes', dt: 4.8, draw(ctx, lt, gt) {
+    { id: 'honest', dt: 3.8, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
-      cap(ctx, env, '退出码不是布尔值 —— 它载语义。', lt, 4.8, { y: 250, size: 54 });
+      hero(ctx, env, '跑得通，不等于做对了。', lt, 3.8, { y: 520, size: 96 });
+    } },
+    { id: 'codes', dt: 4.4, draw(ctx, lt, gt) {
+      stage(ctx, gt, env);
+      cap(ctx, env, '退出码不是布尔值 —— 它载语义。', lt, 4.4, { y: 250, size: 54 });
       const codes = [['0', '成功'], ['1', '语义失败'], ['2', '用法错'], ['3', '链路失败']];
       codes.forEach(([n, s], i) => {
         const x = 150 + i * 420;
@@ -267,46 +283,16 @@ function buildS3(env, t0 = 74) {
         text(ctx, n, x + 56, 484, { fonts: MONO, size: 92, weight: 700, color: i === 3 ? RED : (i === 0 ? p.accent : alpha(p.ink, 0.9)), align: 'left' });
         text(ctx, s, x + 176, 482, { fonts: cfg.fonts, size: 38, weight: 600, color: alpha(p.ink, 0.85), align: 'left' });
       });
-      rawText(ctx, 'NOT_FOUND · NOT_RUNNING · NOT_AVAILABLE · FAILED', W / 2, 650, { fonts: MONO, size: 36, weight: 600, color: alpha(p.accent, 0.8) });
     } },
-    { id: 'contract', dt: 4.8, draw(ctx, lt, gt) {
+    { id: 'receipt', dt: 4.2, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
-      cap(ctx, env, '契约 v2 · 31 条 · A–G 七簇', lt, 4.8, { y: 220, size: 54 });
-      const CL = [['A', '命令面'], ['B', '输出'], ['C', '退出码'], ['D', '判据'], ['E', '写面'], ['F', '版本构建'], ['G', '产品化']];
-      CL.forEach(([l, s], i) => {
-        const x = 90 + i * 252;
-        const k = easeOutCubic(clamp((lt - i * 0.07) / 0.4));
-        rect(ctx, x, 300, 230, 200, { stroke: alpha(i === 0 ? p.accent : p.ink, (i === 0 ? 0.9 : 0.26) * (0.35 + 0.65 * k)), lw: i === 0 ? 4 : 2 });
-        text(ctx, l, x + 115, 392, { fonts: MONO, size: 58, weight: 700, color: i === 0 ? p.accent : alpha(p.ink, 0.82), align: 'center' });
-        text(ctx, s, x + 115, 466, { fonts: cfg.fonts, size: 36, weight: 600, color: alpha(p.ink, 0.82), align: 'center' });
-      });
-      const k2 = easeOutCubic(clamp((lt - 1.0) / 1.0));
-      rawText(ctx, '自动 27 · 人工 4 · 未机械化 0', W / 2, 600, { fonts: MONO, size: 44, weight: 700, color: p.ink });
-      rect(ctx, 260, 632, 1400, 26, { stroke: alpha(p.ink, 0.25), lw: 2 });
-      rect(ctx, 260, 632, 1400 * (27 / 31) * k2, 26, { fill: alpha(p.accent, 0.85) });
-      rawText(ctx, '人工 4：B2 · D4 · E3 · E4', W / 2, 712, { fonts: MONO, size: 36, weight: 600, color: alpha(p.ink, 0.66) });
+      corners(ctx, 150, 350, W - 150, 480, { color: alpha(p.accent, 0.55), lw: 3, c: 18 });
+      K.textFade(ctx, DEMO[2].lines[1], W / 2, 432, lt, 0.2, 4.0, { fonts: MONO, size: 36, weight: 600, color: p.ink, dIn: 0.3, dOut: 0.2 });
+      cap(ctx, env, '一行回执：成没成 · 写到哪 · 花多少。', lt, 4.2, { y: 560, size: 50, weight: 600 });
     } },
-    { id: 'gate', dt: 4.8, draw(ctx, lt, gt) {
+    { id: 'realrun', dt: 4.4, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
-      const f = clamp((lt - 0.25) / 3.4);
-      K.pack('checks', ctx, lt, { W, H, cfg }, { x: 0.3, y: 0.54, cols: 10, rows: 26, cell: 30, fill: f });
-      rawText(ctx, `PASS ${String(Math.round(f * 260)).padStart(3, ' ')} / 260`, 1210, 470, { fonts: MONO, size: 80, weight: 700, color: p.accent });
-      text(ctx, '门禁：26 项 × 10 目标', 1210, 560, { fonts: cfg.fonts, size: 46, weight: 700, color: p.ink, align: 'center' });
-      text(ctx, '逐项 PASS / FAIL · 条款编号 = 检查项编号', 1210, 636, { fonts: cfg.fonts, size: 36, weight: 600, color: alpha(p.ink, 0.66), align: 'center' });
-    } },
-    { id: 'honest', dt: 3.6, draw(ctx, lt, gt) {
-      stage(ctx, gt, env);
-      hero(ctx, env, '门禁全绿，只证形态。', lt, 3.6, { y: 520, size: 96 });
-    } },
-    { id: 'source', dt: 4.0, draw(ctx, lt, gt) {
-      stage(ctx, gt, env);
-      hero(ctx, env, '它读的是源码字符串。', lt, 4.0, { y: 388, size: 78 });
-      hero(ctx, env, '注释里写了，也算过。', lt, 4.0, { y: 540, size: 94, color: RED });
-      rawText(ctx, 'B3 · B5 · C3 · E2', W / 2, 660, { fonts: MONO, size: 36, weight: 600, color: alpha(p.ink, 0.6) });
-    } },
-    { id: 'realrun', dt: 3.4, draw(ctx, lt, gt) {
-      stage(ctx, gt, env);
-      hero(ctx, env, '业务对不对 —— 在消费点真跑一次。', lt, 3.4, { y: 520, size: 80 });
+      hero(ctx, env, '对不对 —— 在消费点真跑一次。', lt, 4.4, { y: 520, size: 80 });
     } },
   ]);
 }
@@ -326,7 +312,7 @@ function buildS4(env, t0 = 112) {
     { id: 'card', dt: 3.6, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
       hero(ctx, env, 'CLI-bridging', lt, 3.6, { y: 430, size: 118 });
-      cap(ctx, env, '1 契约 · 1 模板 · 9 product · 1 门禁', lt, 3.6, { y: 590, size: 44, weight: 600, fonts: MONO });
+      cap(ctx, env, '9 对象 · 5 形态 · 4 段 · 1 模板', lt, 3.6, { y: 590, size: 44, weight: 600 });
     } },
   ]);
 }
