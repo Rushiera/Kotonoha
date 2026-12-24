@@ -42,6 +42,13 @@
   #tracksMode { display: flex; gap: 2px; flex: none; }
   #tracksMode button { background: #1a1a1d; color: #8b98a6; border: 1px solid #2c2c31; padding: 1px 8px; font: 11px system-ui, sans-serif; cursor: pointer; border-radius: 3px; }
   #tracksMode button.on { color: #111; background: #ff8a5c; border-color: #ff8a5c; font-weight: 600; }
+  #tracksDetail { flex: none; display: none; border-bottom: 1px solid #1c1c1f; padding: 6px 10px 8px; background: #101013; overflow: auto; max-height: 46%; }
+  #tracksDetail.on { display: block; }
+  #tracksDetailHead { display: flex; align-items: center; gap: 8px; }
+  #tracksDetailTitle { flex: 1; color: #ffcf9e; font: 12px Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tracksDetailClose { background: #1e1e1e; color: #bbb; border: 1px solid #333; border-radius: 4px; padding: 0 6px; cursor: pointer; font: 12px system-ui, sans-serif; }
+  #tracksDetailMeta { margin: 4px 0 0; white-space: pre-wrap; font: 11px/1.5 Consolas, monospace; color: #9fc0de; }
+  #tracksDetailThumb { display: none; max-width: 100%; margin-top: 4px; border: 1px solid #2b4460; background: #05070a; }
   body.export #tracksPanel { display: none !important; }
   body.export #stage { padding: 0; gap: 0; }
   body.export #bar, body.export #pick, body.export #segs, body.export #promos { display: none; }
@@ -72,6 +79,11 @@
     <button id="tracksClose" title="关闭">×</button>
   </div>
   <div id="tracksTop"><canvas id="tracksProg" title="整片进度 · 点击 / 拖动跳帧"></canvas></div>
+  <div id="tracksDetail">
+    <div id="tracksDetailHead"><span id="tracksDetailTitle"></span><button id="tracksDetailClose" title="关闭">×</button></div>
+    <pre id="tracksDetailMeta"></pre>
+    <canvas id="tracksDetailThumb"></canvas>
+  </div>
   <div id="tracksBody"><canvas id="tracksCanvas"></canvas><div id="tracksSpacer"></div></div>
 </div>
 <script type="module">
@@ -251,6 +263,14 @@ if (isExport) {
     top: document.getElementById('tracksTop'),
     prog: document.getElementById('tracksProg'),
     modeEl: document.getElementById('tracksMode'),
+    viewCanvas: canvas,
+    detail: {
+      el: document.getElementById('tracksDetail'),
+      title: document.getElementById('tracksDetailTitle'),
+      meta: document.getElementById('tracksDetailMeta'),
+      close: document.getElementById('tracksDetailClose'),
+      thumb: document.getElementById('tracksDetailThumb'),
+    },
     film, pick: Pick,
     getT: () => t,
     seek: (tt) => { stop(); setT(tt); syncAudio(); },

@@ -150,6 +150,36 @@ try {
     await page.click('#tracksMode button[data-m="brief"]');
     const sb = await page.evaluate(() => window.__preview.tracks.stats());
     check(`${promo.id} · 切回简略（lanes=${sb.lanes}）`, sb.mode === 'brief');
+    // 点元素行 → 临时展开该元素详情（单元素 · 无叠层）→ 再点收起
+    const pt3 = await page.evaluate(() => {
+      const st = window.__preview.tracks.stats();
+      const r = document.getElementById('tracksCanvas').getBoundingClientRect();
+      const sy = document.getElementById('tracksBody').scrollTop || 0;
+      return { x: r.left + 40, y: r.top + (26 + st.inst * 28 + 8 + 10 - sy) };
+    });
+    await page.mouse.click(pt3.x, pt3.y);
+    const dt = await page.evaluate(() => {
+      const el = document.getElementById('tracksDetail');
+      const th = document.getElementById('tracksDetailThumb');
+      return {
+        on: el.classList.contains('on'),
+        title: document.getElementById('tracksDetailTitle').textContent,
+        meta: document.getElementById('tracksDetailMeta').textContent,
+        tw: th.width, tdisp: th.style.display,
+      };
+    });
+    check(`${promo.id} · 点元素展开详情（${dt.title.slice(0, 26)}）`,
+      dt.on && /key: src\/scenes\//.test(dt.meta) && /callsite:/.test(dt.meta) && /override:/.test(dt.meta) && dt.tw > 0 && dt.tdisp !== 'none');
+    await page.mouse.click(pt3.x, pt3.y);
+    const pt3b = await page.evaluate(() => {
+      const st = window.__preview.tracks.stats();
+      const r = document.getElementById('tracksCanvas').getBoundingClientRect();
+      const sy = document.getElementById('tracksBody').scrollTop || 0;
+      return { x: r.left + 40, y: r.top + (26 + st.inst * 28 + 8 + 10 - sy) };
+    });
+    await page.mouse.click(pt3b.x, pt3b.y);
+    const dt2 = await page.evaluate(() => document.getElementById('tracksDetail').classList.contains('on'));
+    check(`${promo.id} · 再点收起详情`, dt2 === false);
     await page.click('#tracksClose');
     const closed = await page.evaluate(() => !document.getElementById('tracksPanel').classList.contains('open'));
     check(`${promo.id} · 侧栏可关闭`, closed);

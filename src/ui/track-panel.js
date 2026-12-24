@@ -5,7 +5,7 @@
 //   · 模式：简略（只列窗口内在场元素）/ 详细（全片元素全表 · 首次切换时后台分片扫描）
 //   · 播放中：跟随（白线固定在第 30 列不动· 内容滚动）——帧缓存滑窗，每 tick 最多补采 1 帧
 // 画布为虚拟滚动（sticky 画布 + spacer · 只画可见行）——详细模式 1800 行也不炸画布。
-export function setupTrackPanel({ btn, panel, body, canvas, spacer, meta, closeBtn, top, prog, modeEl, film, pick, getT, seek, isPlaying, scoreUrl }) {
+export function setupTrackPanel({ btn, panel, body, canvas, spacer, meta, closeBtn, top, prog, modeEl, viewCanvas, detail, film, pick, getT, seek, isPlaying, scoreUrl }) {
   const FPS = film.fps || 30;
   const TOTAL = Math.max(1, Math.round(film.duration * FPS));
   const PRE = 30, POST = 60;
@@ -61,7 +61,7 @@ export function setupTrackPanel({ btn, panel, body, canvas, spacer, meta, closeB
     const rr = pick.records;
     for (let i = 0; i < rr.length; i++) {
       const r = rr[i];
-      recs.push({ key: r.key, op: r.op, text: r.text || '', shot: r.shot || '' });
+      recs.push({ key: r.key, op: r.op, text: r.text || '', shot: r.shot || '', box: r.box ? r.box.slice() : null, font: r.font || '', color: r.color || '' });
     }
     frameCache.set(f, recs);
     return recs;
@@ -133,6 +133,90 @@ export function setupTrackPanel({ btn, panel, body, canvas, spacer, meta, closeB
       out.push({ key: a.key, op: a.op, text: a.text, shot: a.shot, cells: null, color: colorOf(a.op) });
     }
     return out;
+  }
+
+  // ── 元素详情（点行 → 临时展开 · 单元素 · 无叠层/无主画布高亮）──────
+  let detailKey = null;
+  function recAt(f, key) {
+    const arr = frameCache.get(f);
+    if (arr) for (const r of arr) if (r.key === key) return r;
+    return null;
+  }
+  function hideDetail() {
+    detailKey = null;
+    if (detail && detail.el) detail.el.classList.remove('on');
+    if (open) draw();
+  }
+  function showDetail(lane) {
+    if (!detail || !detail.el) return;
+    if (detailKey === lane.key) { hideDetail(); return; }   // 再点同一行 → 收起
+    detailKey = lane.key;
+    // 找该元素的一帧：优先当前帧 → 窗内首个在场帧 → 详细模式退「首次出现帧」
+    let f = null;
+    if (lane.cells) {
+      const iCur = cur.fCur - cur.f0;
+      let idx = lane.cells[iCur] ? iCur : -1;
+      if (idx < 0) for (let i = 0; i < lane.cells.length; i++) if (lane.cells[i]) { idx = i; break; }
+      if (idx >= 0) f = cur.f0 + idx;
+    } else if (allElems) {
+      const a = allElems.find((x) => x.key === lane.key);
+      if (a) f = a.firstFrame;
+    }
+    let rec = f != null ? recAt(f, lane.key) : null;
+    if (!rec && f != null) {
+      film.renderFrame(f / FPS + 1e-4);
+      const rr = pick.records;
+      for (let i = 0; i < rr.length; i++) {
+        const r = rr[i];
+        if (r.key === lane.key) {
+          rec = { key: r.key, op: r.op, text: r.text || '', shot: r.shot || '', box: r.box ? r.box.slice() : null, font: r.font || '', color: r.color || '' };
+          break;
+        }
+      }
+      film.renderFrame(getT());
+    }
+    const ov = pick.overrides ? pick.overrides.get(lane.key) : null;
+    const cut = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
+    detail.title.textContent = `${lane.op}${lane.text ? `  “${cut(lane.text, 42)}”` : ''}`;
+    const L = [];
+    L.push(`${lane.op}${lane.text ? `  "${cut(lane.text, 60)}"` : ''}  @ ${f != null ? `t=${(f / FPS).toFixed(3)} · f${f}` : '未在当前窗口'}`);
+    if (rec && rec.box) L.push(`shot: ${rec.shot}   box: ${rec.box.map((v) => Math.round(v)).join(', ')}`);
+    else L.push(`shot: ${lane.shot || '?'}   box: —（不在当前 91 帧窗口）`);
+    if (rec) L.push(rec.font ? `font: ${rec.font}` : (rec.color ? `color: ${rec.color}` : ''));
+    L.push(`key: ${lane.key}`);
+    L.push(`callsite: ${String(lane.key).split('|')[0]}`);
+    L.push(`override: ${JSON.stringify(ov || null)}   (Alt+方向键 微调 · Shift ×10)`);
+    detail.meta.textContent = L.filter(Boolean).join('\n');
+    // 缩略图：该元素 box 的当前画面裁片（同 preview 点选预览；不改主画布 · 无叠层高亮）
+    let drewThumb = false;
+    if (detail.thumb && rec && rec.box && viewCanvas) {
+      const W = 1920, H = 1080;
+      const needTmp = f !== frameOf(getT());
+      if (needTmp) film.renderFrame(f / FPS + 1e-4);
+      try {
+        const sb = pick.boxToScreen ? pick.boxToScreen(rec.box) : rec.box;
+        const s = viewCanvas.width / W;
+        const pad = 10;
+        const x0 = Math.max(0, Math.floor((sb[0] - pad) * s));
+        const y0 = Math.max(0, Math.floor((sb[1] - pad) * s));
+        const x1 = Math.min(viewCanvas.width, Math.ceil((sb[2] + pad) * s));
+        const y1 = Math.min(viewCanvas.height, Math.ceil((sb[3] + pad) * s));
+        const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
+        const sc = Math.min(260 / w, 150 / h, 4);
+        detail.thumb.width = Math.max(1, Math.round(w * sc));
+        detail.thumb.height = Math.max(1, Math.round(h * sc));
+        const c = detail.thumb.getContext('2d');
+        c.imageSmoothingEnabled = true;
+        c.clearRect(0, 0, detail.thumb.width, detail.thumb.height);
+        c.drawImage(viewCanvas, x0, y0, w, h, 0, 0, detail.thumb.width, detail.thumb.height);
+        drewThumb = true;
+      } catch { drewThumb = false; }
+      if (needTmp) film.renderFrame(getT());
+    }
+    if (detail.thumb) detail.thumb.style.display = drewThumb ? 'block' : 'none';
+    detail.el.classList.add('on');
+    detail.el.scrollTop = 0;
+    draw();
   }
 
   function shortKey(key) {
@@ -410,18 +494,31 @@ export function setupTrackPanel({ btn, panel, body, canvas, spacer, meta, closeB
     panel.classList.toggle('open', open);
     btn.classList.toggle('on', open);
     if (open) { body.scrollTop = 0; build(frameOf(getT())); }
-    else clearTimeout(timer);
+    else {
+      clearTimeout(timer);
+      detailKey = null;
+      if (detail && detail.el) detail.el.classList.remove('on');
+    }
   }
 
   btn.onclick = () => setOpen(!open);
   closeBtn.onclick = () => setOpen(false);
+  if (detail && detail.close) detail.close.onclick = () => hideDetail();
 
   canvas.addEventListener('click', (e) => {
     if (!cur) return;
     const r = canvas.getBoundingClientRect();
     const { gx, cw, n } = metrics();
     const x = e.clientX - r.left;
-    if (x < gx) return;
+    const y = e.clientY - r.top + scrollY;
+    const nInst = scoreTracks ? scoreTracks.length : 0;
+    const instEnd = HEAD + nInst * IROW;
+    const lanes = curLanes();
+    const row = Math.floor((y - instEnd - SEP) / ROW);
+    if (y >= instEnd + SEP && row >= 0 && row < lanes.length) {
+      showDetail(lanes[row]);        // 点元素行 → 临时展开该元素详情（单元素 · 无叠层）
+      if (x < gx) return;            // 点标签列：只看详情，不跳帧
+    } else if (x < gx) return;
     const col = Math.floor((x - gx) / cw);
     if (col < 0 || col >= n) return;
     seek((cur.f0 + col) / FPS + 1e-4);
