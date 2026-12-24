@@ -146,8 +146,7 @@ function buildS1(env, t0 = 0) {
       const k = easeOutCubic(clamp((lt - 1.45) / 0.5));
       if (k > 0) {
         corners(ctx, 740, 250, 1180, 610, { color: alpha(p.accent, 0.8 * k), lw: 3, c: 20 });
-        text(ctx, 'shots\\entry.png', 740, 660, { fonts: MONO, size: 30, weight: 600, color: alpha(p.accent, 0.9 * k), align: 'left' });
-        text(ctx, '102400 B', 1180, 660, { fonts: MONO, size: 30, weight: 600, color: alpha(p.ink, 0.62 * k), align: 'right' });
+        text(ctx, 'shots\\entry.png · 102400 B', 960, 664, { fonts: MONO, size: 36, weight: 600, color: alpha(p.accent, 0.9 * k), align: 'center' });
       }
       cap(ctx, env, '人点一下，就有。', lt, 4.8, { y: 880, size: 70 });
     } },
@@ -255,7 +254,7 @@ function buildS3(env, t0 = 74) {
       stage(ctx, gt, env);
       cap(ctx, env, 'templates/bridgecli', lt, 4.6, { y: 360, size: 76, weight: 700, fonts: MONO });
       cap(ctx, env, '复制 → 改名 → 填四段 → 过门禁', lt, 4.6, { y: 510, size: 48, weight: 600 });
-      rawText(ctx, 'go build .  →  单二进制 · 零依赖', W / 2, 600, { fonts: MONO, size: 34, weight: 600, color: alpha(p.accent, 0.85) });
+      rawText(ctx, 'go build .  →  单二进制 · 零依赖', W / 2, 600, { fonts: MONO, size: 36, weight: 600, color: alpha(p.accent, 0.85) });
     } },
     { id: 'codes', dt: 4.8, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
@@ -268,7 +267,7 @@ function buildS3(env, t0 = 74) {
         text(ctx, n, x + 56, 484, { fonts: MONO, size: 92, weight: 700, color: i === 3 ? RED : (i === 0 ? p.accent : alpha(p.ink, 0.9)), align: 'left' });
         text(ctx, s, x + 176, 482, { fonts: cfg.fonts, size: 38, weight: 600, color: alpha(p.ink, 0.85), align: 'left' });
       });
-      rawText(ctx, 'NOT_FOUND · NOT_RUNNING · NOT_AVAILABLE · FAILED', W / 2, 650, { fonts: MONO, size: 34, weight: 600, color: alpha(p.accent, 0.8) });
+      rawText(ctx, 'NOT_FOUND · NOT_RUNNING · NOT_AVAILABLE · FAILED', W / 2, 650, { fonts: MONO, size: 36, weight: 600, color: alpha(p.accent, 0.8) });
     } },
     { id: 'contract', dt: 4.8, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
@@ -279,13 +278,13 @@ function buildS3(env, t0 = 74) {
         const k = easeOutCubic(clamp((lt - i * 0.07) / 0.4));
         rect(ctx, x, 300, 230, 200, { stroke: alpha(i === 0 ? p.accent : p.ink, (i === 0 ? 0.9 : 0.26) * (0.35 + 0.65 * k)), lw: i === 0 ? 4 : 2 });
         text(ctx, l, x + 115, 392, { fonts: MONO, size: 58, weight: 700, color: i === 0 ? p.accent : alpha(p.ink, 0.82), align: 'center' });
-        text(ctx, s, x + 115, 466, { fonts: cfg.fonts, size: 33, weight: 600, color: alpha(p.ink, 0.82), align: 'center' });
+        text(ctx, s, x + 115, 466, { fonts: cfg.fonts, size: 36, weight: 600, color: alpha(p.ink, 0.82), align: 'center' });
       });
       const k2 = easeOutCubic(clamp((lt - 1.0) / 1.0));
       rawText(ctx, '自动 27 · 人工 4 · 未机械化 0', W / 2, 600, { fonts: MONO, size: 44, weight: 700, color: p.ink });
       rect(ctx, 260, 632, 1400, 26, { stroke: alpha(p.ink, 0.25), lw: 2 });
       rect(ctx, 260, 632, 1400 * (27 / 31) * k2, 26, { fill: alpha(p.accent, 0.85) });
-      rawText(ctx, '人工 4：B2 · D4 · E3 · E4', W / 2, 712, { fonts: MONO, size: 32, weight: 600, color: alpha(p.ink, 0.66) });
+      rawText(ctx, '人工 4：B2 · D4 · E3 · E4', W / 2, 712, { fonts: MONO, size: 36, weight: 600, color: alpha(p.ink, 0.66) });
     } },
     { id: 'gate', dt: 4.8, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
@@ -293,7 +292,7 @@ function buildS3(env, t0 = 74) {
       K.pack('checks', ctx, lt, { W, H, cfg }, { x: 0.3, y: 0.54, cols: 10, rows: 26, cell: 30, fill: f });
       rawText(ctx, `PASS ${String(Math.round(f * 260)).padStart(3, ' ')} / 260`, 1210, 470, { fonts: MONO, size: 80, weight: 700, color: p.accent });
       text(ctx, '门禁：26 项 × 10 目标', 1210, 560, { fonts: cfg.fonts, size: 46, weight: 700, color: p.ink, align: 'center' });
-      text(ctx, '逐项 PASS / FAIL · 条款编号 = 检查项编号', 1210, 636, { fonts: cfg.fonts, size: 32, weight: 600, color: alpha(p.ink, 0.66), align: 'center' });
+      text(ctx, '逐项 PASS / FAIL · 条款编号 = 检查项编号', 1210, 636, { fonts: cfg.fonts, size: 36, weight: 600, color: alpha(p.ink, 0.66), align: 'center' });
     } },
     { id: 'honest', dt: 3.6, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
@@ -303,7 +302,7 @@ function buildS3(env, t0 = 74) {
       stage(ctx, gt, env);
       hero(ctx, env, '它读的是源码字符串。', lt, 4.0, { y: 388, size: 78 });
       hero(ctx, env, '注释里写了，也算过。', lt, 4.0, { y: 540, size: 94, color: RED });
-      rawText(ctx, 'B3 · B5 · C3 · E2', W / 2, 660, { fonts: MONO, size: 34, weight: 600, color: alpha(p.ink, 0.6) });
+      rawText(ctx, 'B3 · B5 · C3 · E2', W / 2, 660, { fonts: MONO, size: 36, weight: 600, color: alpha(p.ink, 0.6) });
     } },
     { id: 'realrun', dt: 3.4, draw(ctx, lt, gt) {
       stage(ctx, gt, env);
